@@ -341,8 +341,9 @@ class _AdminManageCodesScreenState extends State<AdminManageCodesScreen> {
                               PopupMenuButton<String>(
                                 onSelected: (val) {
                                   if (val == 'edit') _showEditCodeDialog(doc);
-                                  if (val == 'delete')
+                                  if (val == 'delete') {
                                     _deleteCode(doc.id, code);
+                                  }
                                 },
                                 itemBuilder: (ctx) => [
                                   const PopupMenuItem(

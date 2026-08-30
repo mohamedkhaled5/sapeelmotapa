@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/auth/auth_service.dart';
-import 'package:seba/features/auth/login_screen.dart';
 import 'package:seba/features/subscription/domain/models/subscription_model.dart';
 import 'package:seba/features/subscription/domain/services/subscription_service.dart';
 import 'package:seba/features/subscription/presentation/screens/redeem_code_screen.dart';
