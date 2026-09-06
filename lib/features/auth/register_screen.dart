@@ -101,31 +101,48 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final password = passwordController.text;
     final inputCode = subscriptionCodeController.text.trim();
 
-    // أ. التثبت أولاً من صحة كود الاشتراك في Firestore
-    final codeModel = await _subscriptionRepository.getSubscriptionCode(
-      inputCode,
-    );
+    UserCredential? userCredential;
 
-    if (codeModel == null || codeModel.used) {
-      throw Exception('كود الاشتراك غير صحيح أو تم استخدامه من قبل');
+    try {
+      // 1. إنشاء الحساب في Firebase Authentication
+      userCredential = await FirebaseAuth.instance
+          .createUserWithEmailAndPassword(email: email, password: password);
+
+      final uid = userCredential.user!.uid;
+
+      // 2. الآن المستخدم authenticated
+      // لذلك يستطيع قراءة subscription_codes/{code}
+      final codeModel = await _subscriptionRepository.getSubscriptionCode(
+        inputCode,
+      );
+
+      // 3. التحقق من الكود
+      if (codeModel == null || codeModel.used) {
+        throw Exception('كود الاشتراك غير صحيح أو تم استخدامه من قبل');
+      }
+
+      // 4. تفعيل الكود + إنشاء users/{uid}
+      await _subscriptionRepository.registerWithSubscriptionCode(
+        uid: uid,
+        name: name,
+        email: email,
+        codeModel: codeModel,
+      );
+
+      if (!mounted) return;
+
+      _showSnackBar('تم إنشاء الحساب وتفعيل الاشتراك بنجاح!');
+    } catch (e) {
+      // لو فشلت العملية بعد إنشاء Auth
+      // نحاول حذف حساب Auth حتى لا يبقى حساب ناقص
+      if (userCredential?.user != null) {
+        try {
+          await userCredential!.user!.delete();
+        } catch (_) {}
+      }
+
+      rethrow;
     }
-
-    // ب. إنشاء المستخدم في Firebase Auth
-    final userCredential = await FirebaseAuth.instance
-        .createUserWithEmailAndPassword(email: email, password: password);
-
-    final uid = userCredential.user!.uid;
-
-    // جـ. تفعيل الكود وإنشاء وثيقة المستخدم مع بيانات الاشتراك
-    await _subscriptionRepository.registerWithSubscriptionCode(
-      uid: uid,
-      name: name,
-      email: email,
-      codeModel: codeModel,
-    );
-
-    if (!mounted) return;
-    _showSnackBar('تم إنشاء الحساب وتفعيل الاشتراك بنجاح!');
   }
 
   /// 2. تسجيل المساعد عبر AuthService

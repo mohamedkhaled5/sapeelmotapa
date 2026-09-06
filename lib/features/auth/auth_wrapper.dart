@@ -90,6 +90,13 @@ class AuthWrapper extends StatelessWidget {
                   );
                 }
 
+                // ✅ تحديث الجلسة بالبيانات الجديدة
+                AppSession.setSession(
+                  effectiveTeacherId: userModel.teacherId!,
+                  role: 'assistant',
+                  permissions: userModel.permissions,
+                );
+
                 return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
                   stream: FirebaseFirestore.instance
                       .collection('users')

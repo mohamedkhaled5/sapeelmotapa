@@ -1,3 +1,7 @@
+// lib/features/auth/login_screen.dart
+
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:seba/features/auth/auth_service.dart';
@@ -52,11 +56,31 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       // AuthWrapper هو اللي هيوديك للـ Home تلقائيًا.
     } on FirebaseAuthException catch (e) {
-      setState(() => errorMessage = _mapError(e.code));
+      // ✅ التأكد من أن الشاشة لا تزال موجودة قبل تحديثها
+      if (mounted) {
+        if (e.code == 'user-not-found') {
+          setState(() => errorMessage = "لا يوجد حساب بهذا البريد الإلكتروني");
+        } else if (e.code == 'wrong-password' ||
+            e.code == 'invalid-credential') {
+          setState(() => errorMessage = "كلمة المرور غير صحيحة");
+        } else if (e.code == 'invalid-email') {
+          setState(() => errorMessage = "البريد الإلكتروني غير صحيح");
+        } else {
+          setState(() => errorMessage = "حدث خطأ، حاول مرة أخرى");
+        }
+      }
     } catch (e) {
-      setState(() => errorMessage = "حدث خطأ، حاول مرة أخرى");
+      // ✅ التأكد من أن الشاشة لا تزال موجودة قبل تحديثها
+      if (mounted) {
+        setState(
+          () => errorMessage = e.toString().replaceFirst('Exception: ', ''),
+        );
+      }
     } finally {
-      if (mounted) setState(() => isLoading = false);
+      // ✅ التأكد من أن الشاشة لا تزال موجودة قبل تحديثها
+      if (mounted) {
+        setState(() => isLoading = false);
+      }
     }
   }
 
@@ -69,23 +93,13 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await _authService.signInWithGoogle();
     } catch (e) {
-      setState(() => errorMessage = "تعذر تسجيل الدخول عبر Google");
+      if (mounted) {
+        setState(() => errorMessage = "تعذر تسجيل الدخول عبر Google");
+      }
     } finally {
-      if (mounted) setState(() => isLoading = false);
-    }
-  }
-
-  String _mapError(String code) {
-    switch (code) {
-      case 'user-not-found':
-        return "لا يوجد حساب بهذا البريد الإلكتروني";
-      case 'wrong-password':
-      case 'invalid-credential':
-        return "كلمة المرور غير صحيحة";
-      case 'invalid-email':
-        return "البريد الإلكتروني غير صحيح";
-      default:
-        return "حدث خطأ، حاول مرة أخرى";
+      if (mounted) {
+        setState(() => isLoading = false);
+      }
     }
   }
 

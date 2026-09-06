@@ -117,39 +117,73 @@ class SubscriptionRepository {
   }
 
   /// جلب كود الاشتراك والتحقق منه
+  // في subscription_repository.dart
   Future<SubscriptionCodeModel?> getSubscriptionCode(String code) async {
-    final query = await _firestore
-        .collection('subscription_codes')
-        .where('code', isEqualTo: code.trim().toUpperCase())
-        .limit(1)
-        .get();
+    final cleanCode = code.trim().toUpperCase();
+    print('🔍 البحث عن الكود: $cleanCode');
 
-    if (query.docs.isEmpty) return null;
-    return SubscriptionCodeModel.fromFirestore(query.docs.first);
+    try {
+      final snapshot = await _firestore
+          .collection('subscription_codes')
+          .doc(cleanCode)
+          .get();
+
+      print('📄 نتيجة البحث: exists=${snapshot.exists}');
+
+      if (!snapshot.exists) {
+        return null;
+      }
+
+      final data = snapshot.data()!;
+      print('📊 بيانات الكود: $data');
+
+      return SubscriptionCodeModel.fromFirestore(snapshot);
+    } catch (e) {
+      print('❌ خطأ في getSubscriptionCode: $e');
+      rethrow;
+    }
   }
 
   /// تفعيل كود جديد لمستخدم مسجل بالفعل (Renewal / Upgrade Flow)
+  // في subscription_repository.dart
   Future<void> redeemCodeForExistingUser({
     required String uid,
     required SubscriptionCodeModel codeModel,
   }) async {
+    print('🔄 بدء عملية التفعيل للمستخدم: $uid');
+    print('📦 الكود: ${codeModel.code}, id: ${codeModel.id}');
+
     await _firestore.runTransaction((transaction) async {
       final codeRef = _firestore
           .collection('subscription_codes')
-          .doc(codeModel.id);
+          .doc(codeModel.id.isNotEmpty ? codeModel.id : codeModel.code);
       final userRef = _firestore.collection('users').doc(uid);
 
+      // 1. قراءة الكود داخل Transaction
       final codeSnap = await transaction.get(codeRef);
-      if (!codeSnap.exists) throw Exception("كود الاشتراك غير موجود.");
-      if (codeSnap.data()?['used'] == true) {
-        throw Exception("هذا الكود تم استخدامه بالفعل.");
+      print('📄 حالة الكود في Transaction: exists=${codeSnap.exists}');
+
+      if (!codeSnap.exists) {
+        throw Exception("كود الاشتراك غير موجود.");
       }
 
-      final userSnap = await transaction.get(userRef);
-      if (!userSnap.exists) throw Exception("المستخدم غير موجود.");
+      final codeData = codeSnap.data()!;
+      print('📊 الكود: used=${codeData['used']}, usedBy=${codeData['usedBy']}');
 
+      if (codeData['used'] == true) {
+        throw Exception("هذا الكود تم استخدامه من قبل بالفعل.");
+      }
+
+      // 2. قراءة بيانات المستخدم
+      final userSnap = await transaction.get(userRef);
+      if (!userSnap.exists) {
+        throw Exception("المستخدم غير موجود.");
+      }
+
+      // 3. حساب التواريخ
       final now = DateTime.now();
       final int daysToAdd = codeModel.durationDays;
+      print('📅 عدد أيام الاشتراك: $daysToAdd');
 
       DateTime startDate = now;
       DateTime endDate = now.add(Duration(days: daysToAdd));
@@ -157,13 +191,16 @@ class SubscriptionRepository {
       final userData = userSnap.data();
       if (userData != null && userData['subscription'] != null) {
         final currentSub = SubscriptionModel.fromMap(userData['subscription']);
+        print('📅 الاشتراك الحالي: endDate=${currentSub.endDate}');
 
         if (currentSub.endDate.isAfter(now)) {
           endDate = currentSub.endDate.add(Duration(days: daysToAdd));
           startDate = currentSub.startDate;
+          print('📅 تم تمديد الاشتراك إلى: $endDate');
         }
       }
 
+      // 4. تحديث بيانات الاشتراك
       final updatedSubscription = SubscriptionModel(
         active: true,
         plan: codeModel.plan,
@@ -172,16 +209,20 @@ class SubscriptionRepository {
         maxAssistants: codeModel.maxAssistants,
       );
 
+      print('💾 تحديث بيانات المستخدم...');
       transaction.update(userRef, {
         'maxAssistants': codeModel.maxAssistants,
         'subscription': updatedSubscription.toMap(),
       });
 
+      print('💾 تحديث الكود إلى used=true...');
       transaction.update(codeRef, {
         'used': true,
         'usedBy': uid,
         'usedAt': Timestamp.fromDate(now),
       });
+
+      print('✅ تمت عملية التفعيل بنجاح');
     });
   }
 

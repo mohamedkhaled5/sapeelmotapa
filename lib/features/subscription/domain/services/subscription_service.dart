@@ -9,17 +9,23 @@ class SubscriptionService {
     : _repository = repository ?? SubscriptionRepository();
 
   /// فحص وتفعيل كود لمدرس مسجل حالياً داخل التطبيق
+  // في subscription_service.dart
   Future<void> redeemCode({
     required String uid,
     required String inputCode,
   }) async {
-    final cleanCode = inputCode.trim();
+    final cleanCode = inputCode.trim().toUpperCase();
+    print('🔑 الكود بعد التنظيف: $cleanCode');
+
     if (cleanCode.isEmpty) {
       throw Exception('يرجى إدخال كود التفعيل.');
     }
 
     // 1. البحث عن الكود في قاعدة البيانات
     final codeModel = await _repository.getSubscriptionCode(cleanCode);
+    print(
+      '📦 نتيجة البحث عن الكود: ${codeModel != null ? 'موجود' : 'غير موجود'}',
+    );
 
     if (codeModel == null) {
       throw Exception(
@@ -27,12 +33,18 @@ class SubscriptionService {
       );
     }
 
+    print(
+      '📊 بيانات الكود: plan=${codeModel.plan}, days=${codeModel.durationDays}, used=${codeModel.used}',
+    );
+
     if (codeModel.used) {
       throw Exception('عذراً، هذا الكود تم استخدامه من قبل.');
     }
 
-    // 2. تطبيق الكود وتمديد/تفعيل الاشتراك
+    // 2. تطبيق الكود
+    print('🔄 جارٍ تطبيق الكود...');
     await _repository.redeemCodeForExistingUser(uid: uid, codeModel: codeModel);
+    print('✅ تم تطبيق الكود بنجاح');
   }
 
   /// متابعة حالة اشتراك المستخدم

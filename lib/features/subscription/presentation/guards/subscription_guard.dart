@@ -1,3 +1,5 @@
+// lib/features/subscription/presentation/guards/subscription_guard.dart
+
 import 'package:flutter/material.dart';
 import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/auth/auth_service.dart';
@@ -6,14 +8,7 @@ import 'package:seba/features/subscription/domain/services/subscription_service.
 import 'package:seba/features/subscription/presentation/screens/redeem_code_screen.dart';
 
 /// يحرس الوصول لكل شاشات التطبيق، بالاعتماد دايمًا على اشتراك
-/// *المدرس* - مش المستخدم الحالي بذاته. للمدرس ده نفس حسابه هو،
-/// وللمساعد ده حساب المدرس التابع له (AppSession.effectiveTeacherId)،
-/// لأن المساعد مالوش اشتراك مستقل خالص - هو بيرث حالة اشتراك مدرسه
-/// زي ما بيرث كل بياناته بالظبط.
-///
-/// ⚠️ لازم يتحط في شجرة الودجات *بعد* ما AuthWrapper يحدد الدور
-/// وينادي AppSession.setSession(...) - قبل كده effectiveTeacherId
-/// هيرمي StateError، فبنتحقق من isSessionLoaded الأول احتياطيًا.
+/// *المدرس* - مش المستخدم الحالي بذاته.
 class SubscriptionGuard extends StatelessWidget {
   final Widget child;
 
@@ -21,8 +16,7 @@ class SubscriptionGuard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // الأدمن مالوش اشتراك من الأساس (هو المسؤول عن إدارة الأكواد
-    // نفسها)، فمايتقفلش أبدًا بفحص الاشتراك.
+    // الأدمن مالوش اشتراك من الأساس
     if (AppSession.isAdmin) return child;
 
     if (!AppSession.isSessionLoaded) {
@@ -44,18 +38,23 @@ class SubscriptionGuard extends StatelessWidget {
         final subscription = snapshot.data;
         final isValid = subscriptionService.isSubscriptionValid(subscription);
 
-        if (isValid) return child;
+        // ✅ إضافة print للتحقق
+        print('🔍 SubscriptionGuard: isValid=$isValid');
+        print('📊 subscription=$subscription');
 
+        if (isValid) {
+          print('✅ الاشتراك ساري، عرض الصفحة الرئيسية');
+          return child;
+        }
+
+        print('❌ الاشتراك منتهي، عرض شاشة التجديد');
         return ExpiredSubscriptionScreen(canRenew: AppSession.isTeacher);
       },
     );
   }
 }
 
-/// شاشة تظهر عند انتهاء اشتراك المدرس (أو المدرس المرتبط بالمساعد).
-/// المدرس بس هو اللي يقدر يجدد بكود من هنا - لو المساعد أدخل كود من
-/// حسابه هو، الكود هيتفعّل على حساب المساعد نفسه مش حساب مدرسه، وده
-/// غلط تمامًا، فبنمنع ظهور حقل الكود له خالص ونوريه رسالة توضيحية بس.
+/// شاشة تظهر عند انتهاء اشتراك المدرس
 class ExpiredSubscriptionScreen extends StatelessWidget {
   final bool canRenew;
 
@@ -116,11 +115,6 @@ class ExpiredSubscriptionScreen extends StatelessWidget {
               ElevatedButton.icon(
                 onPressed: () async {
                   await AuthService().logout();
-                  // Navigator.of(context).push(
-                  //   MaterialPageRoute(
-                  //     builder: (context) => const LoginScreen(),
-                  //   ),
-                  // );
                 },
                 icon: const Icon(Icons.logout_rounded, color: Colors.red),
                 label: const Text(
