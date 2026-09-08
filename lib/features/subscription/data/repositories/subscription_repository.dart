@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:seba/features/subscription/domain/models/subscription_code_model.dart';
 import 'package:seba/features/subscription/domain/models/subscription_model.dart';
 
@@ -52,20 +53,36 @@ class SubscriptionRepository {
   /// حالة الكود *جوه* نفس العملية اللي بتكتب بيها، وFirestore بيرفض/
   /// يعيد أي Transaction بيتعارض مع واحدة تانية خلصت قبله (Optimistic
   /// Concurrency)، فمستخدم واحد بس هو اللي ينجح مهما كان التوقيت متقارب.
+  ///
+  /// 🛠️ تم إصلاح هذه المشاكل:
+  /// 1. إزالة `SetOptions(merge: true)` عند إنشاء المستخدم — الـ merge
+  ///    على مستند جديد كان بيجعل Firestore يصنفه كـ update وليس create،
+  ///    وده بيعمل Permission Denied لأن قاعدة update بتسمح بحقول أقل بكثير.
+  /// 2. توليد كود الدعوة (inviteCode) خارج الـ Transaction مع Retry Loop
+  ///    عشان يضمن إنو فريد من النوع الأول — لأن لو ضفناه جوه الـ Transaction
+  ///    واتصادف كود مكوّن قبل كده، الـ set كان بيتصنيف كـ update
+  ///    و inviteCodes update قاعدتها بتاعته isAdmin بس → Permission Denied
+  ///    وكل الـ Transaction بتفشل والـ users/uid ما بيتكتبش أصلاً.
+  /// 3. إضافة inviteCode لمستند users/{uid} زي ما بيتعمل في registerTeacher العادي.
   Future<void> registerWithSubscriptionCode({
     required String uid,
     required String name,
     required String email,
     required SubscriptionCodeModel codeModel,
   }) async {
+    final inviteCode = await _reserveUniqueInviteCode(uid);
+    print('🎫 تم حجز كود الدعوة الفريد: $inviteCode للمستخدم $uid');
+
     final codeRef = _firestore
         .collection('subscription_codes')
         .doc(codeModel.id.isNotEmpty ? codeModel.id : codeModel.code);
     final userRef = _firestore.collection('users').doc(uid);
 
+    final now = DateTime.now();
+
     await _firestore.runTransaction((transaction) async {
-      // نعيد قراءة الكود من جوه الـ Transaction نفسها - ده أساس الحماية
-      // من التكرار، مش مجرد فحص قبلي منفصل زي ما كان في النسخة القديمة.
+      print('🔒 بدء Transaction: التأكد من حالة الكود وكتابة المستخدم');
+
       final codeSnap = await transaction.get(codeRef);
 
       if (!codeSnap.exists) {
@@ -85,18 +102,21 @@ class SubscriptionRepository {
         throw Exception('مدة الاشتراك الخاصة بهذا الكود غير صالحة');
       }
 
-      final now = DateTime.now();
       final endDate = now.add(Duration(days: durationDays));
       final plan = codeData['plan'] as String? ?? codeModel.plan;
       final maxAssistants =
           (codeData['maxAssistants'] as num?)?.toInt() ??
           codeModel.maxAssistants;
 
+      print(
+        '📝 كتابة مستند users/$uid مع role=teacher و inviteCode=$inviteCode',
+      );
       transaction.set(userRef, {
         'uid': uid,
         'name': name,
         'email': email,
         'role': 'teacher',
+        'inviteCode': inviteCode,
         'maxAssistants': maxAssistants,
         'subscription': {
           'active': true,
@@ -106,14 +126,60 @@ class SubscriptionRepository {
           'maxAssistants': maxAssistants,
         },
         'createdAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      });
 
+      print('✅ تحديث subscription_codes/${codeModel.code} إلى used=true');
       transaction.update(codeRef, {
         'used': true,
         'usedAt': FieldValue.serverTimestamp(),
         'usedBy': uid,
       });
     });
+
+    print('🎉 نجحت عملية التسجيل بالاشتراك للمستخدم $uid');
+  }
+
+  /// يُولّد كود دعوة مكوّن من 6 حروف/أرقام ويحجزه في collection
+  /// `inviteCodes` قبل ما نبدأ الـ Transaction الأساسية.
+  ///
+  /// مبدأ الشغل (نفس منطق AuthService): نحاول نكتب doc جديد بأكواد مختلفة
+  /// لحد ما نجد كود ما لقى غيره استخدمه قبل كده. أول ما الكتابة تنجح،
+  /// يبقى الكود ده محجوز خالصًا لـ teacherId ده.
+  Future<String> _reserveUniqueInviteCode(String teacherId) async {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    final random = Random();
+    final inviteCodesRef = _firestore.collection('inviteCodes');
+
+    int attempts = 0;
+    while (attempts < 20) {
+      attempts++;
+      final candidate = List.generate(
+        6,
+        (_) => chars[random.nextInt(chars.length)],
+      ).join();
+
+      try {
+        await inviteCodesRef.doc(candidate).set({'teacherId': teacherId});
+        return candidate;
+      } on FirebaseException catch (e) {
+        // 6 في الحالة الوحيدة اللي بنعتبرها "تكرار كود" هي Permission Denied
+        // لما Rules تبيعه في inviteCodes/{code} موجود فالـ set هنا بيبقى
+        // update والـ update فقط للـ admin. أي حاجة تانية نرجع إرورها.
+        if (e.code == 'permission-denied') {
+          print(
+            '⚠️ كود الدعوة $candidate موجود بالفعل أو مرفوض من Rules – '
+            'محاولة $attempts/20',
+          );
+          continue;
+        }
+        rethrow;
+      }
+    }
+
+    throw Exception(
+      'تعذر توليد كود دعوة فريد بعد 20 محاولة – '
+      'من فضلك أعد المحاولة مرة أخرى.',
+    );
   }
 
   /// جلب كود الاشتراك والتحقق منه

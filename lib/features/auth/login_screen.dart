@@ -1,7 +1,5 @@
 // lib/features/auth/login_screen.dart
 
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:seba/features/auth/auth_service.dart';

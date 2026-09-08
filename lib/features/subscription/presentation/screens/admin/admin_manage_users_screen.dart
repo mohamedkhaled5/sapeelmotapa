@@ -486,10 +486,12 @@ class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
                                         vertical: 4,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: roleColor.withOpacity(0.1),
+                                        color: roleColor.withValues(alpha: 0.1),
                                         borderRadius: BorderRadius.circular(20),
                                         border: Border.all(
-                                          color: roleColor.withOpacity(0.3),
+                                          color: roleColor.withValues(
+                                            alpha: 0.3,
+                                          ),
                                         ),
                                       ),
                                       child: Text(
