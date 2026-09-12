@@ -1,7 +1,6 @@
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:seba/features/subscription/domain/models/subscription_code_model.dart';
 import 'package:seba/features/subscription/domain/models/subscription_model.dart';
 

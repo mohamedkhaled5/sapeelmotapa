@@ -1,20 +1,23 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:seba/model/activity_model_type.dart';
 import 'package:seba/model/student_model.dart';
 import 'package:seba/features/auth/firestore_path.dart';
+import 'package:seba/features/notifications/whatsapp_service.dart';
 
 // ================== نظام الألوان الحديث والموحد ==================
-const _kPrimary = Color(0xFF4F46E5); // بنفسجي نيلي عصري ومريح للعين
-const _kPrimaryLight = Color(0xFFEEF2FF); // خلفية زاهية خفيفة للأيقونات
-const _kNavy = Color(0xFF0F172A); // نصوص وداكن
-const _kNavyLight = Color(0xFF334155); // نصوص فرعية
-const _kPageBg = Color(0xFFF8FAFC); // خلفية الصفحة
-const _kHint = Color(0xFF64748B); // التلميحات
-const _kCardBorder = Color(0xFFE2E8F0); // الحدود الناعمة
-const _kSuccess = Color(0xFF10B981); // أخضر زمردي
-const _kSuccessBg = Color(0xFFECFDF5); // خلفية الحضور الخفيفة
-const _kDanger = Color(0xFFEF4444); // أحمر مرجاني
-const _kDangerBg = Color(0xFFFEF2F2); // خلفية التنبيه الخفيفة
+const _kPrimary = Color(0xFF4F46E5);
+const _kPrimaryLight = Color(0xFFEEF2FF);
+const _kNavy = Color(0xFF0F172A);
+const _kNavyLight = Color(0xFF334155);
+const _kPageBg = Color(0xFFF8FAFC);
+const _kHint = Color(0xFF64748B);
+const _kCardBorder = Color(0xFFE2E8F0);
+const _kSuccess = Color(0xFF10B981);
+const _kSuccessBg = Color(0xFFECFDF5);
+const _kDanger = Color(0xFFEF4444);
+const _kDangerBg = Color(0xFFFEF2F2);
 
 class EditAttendanceState extends StatefulWidget {
   final StudentModel student;
@@ -37,6 +40,11 @@ class _EditAttendanceStateState extends State<EditAttendanceState> {
   bool isLoading = false;
   late TextEditingController noteController;
   double studentRating = 0.0;
+
+  // ✅ حفظ القيم الأصلية للمقارنة
+  late double _originalRating;
+  late bool _originalPresent;
+
   @override
   void initState() {
     super.initState();
@@ -44,6 +52,10 @@ class _EditAttendanceStateState extends State<EditAttendanceState> {
     date = DateTime.parse(widget.activity.date ?? DateTime.now().toString());
     isPresent = widget.activity.attendancePresent ?? true;
     studentRating = (widget.activity.studentRating ?? 0.0).toDouble();
+
+    // ✅ حفظ القيم الأصلية
+    _originalRating = studentRating;
+    _originalPresent = isPresent ?? true;
   }
 
   @override
@@ -71,33 +83,174 @@ class _EditAttendanceStateState extends State<EditAttendanceState> {
     setState(() => isLoading = true);
 
     try {
+      // ✅ 1. تحديث النشاط في Firestore
       await FirestorePaths.studentActivities(studentId).doc(activityId).update({
         "date": date.toIso8601String(),
         "attendancePresent": isPresent ?? true,
         "note": noteController.text.trim(),
-        "studentRating": studentRating, // ✅ حفظ التقييم المعدل في Firestore
+        "studentRating": studentRating,
       });
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('تم تحديث البيانات بنجاح'),
-          backgroundColor: _kSuccess,
-        ),
+      // ✅ 2. إنشاء نموذج النشاط المحدث
+      final updatedActivity = ActivityModel(
+        id: activityId,
+        type: "attendance",
+        date: date.toIso8601String(),
+        groupId: widget.activity.groupId,
+        attendancePresent: isPresent,
+        note: noteController.text.trim(),
+        studentRating: studentRating,
       );
 
-      Navigator.pop(context, true);
+      // ✅ 3. التحقق من شروط إرسال الرسالة
+      final shouldSendMessage = _shouldSendWhatsAppMessageOnEdit();
+
+      if (shouldSendMessage) {
+        setState(() => isLoading = false);
+        await _showSendMessageDialog(updatedActivity);
+      } else {
+        setState(() => isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تم تحديث البيانات بنجاح'),
+            backgroundColor: _kSuccess,
+          ),
+        );
+        Navigator.pop(context, true);
+      }
     } catch (e) {
       if (!mounted) return;
+      setState(() => isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('حدث خطأ أثناء التحديث: $e'),
           backgroundColor: _kDanger,
         ),
       );
-    } finally {
-      if (mounted) setState(() => isLoading = false);
+    }
+  }
+
+  /// ✅ التحقق من شروط إرسال الرسالة عند التعديل
+  bool _shouldSendWhatsAppMessageOnEdit() {
+    // ✅ 1. تم إضافة تقييم جديد (كان 0 وبقى > 0)
+    if (studentRating > 0 && _originalRating == 0) {
+      return true;
+    }
+
+    // ✅ 2. تم تغيير التقييم (من قيمة > 0 لقيمة مختلفة)
+    if (studentRating > 0 && studentRating != _originalRating) {
+      return true;
+    }
+
+    // ✅ 3. تغيرت الحالة من حاضر إلى غائب
+    if (isPresent == false && _originalPresent == true) {
+      return true;
+    }
+
+    return false;
+  }
+
+  /// ✅ عرض نافذة الإرسال
+  Future<void> _showSendMessageDialog(ActivityModel activity) async {
+    final sendMessage = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Row(
+          children: [
+            Icon(Icons.message_rounded, color: Color(0xFF25D366)),
+            SizedBox(width: 10),
+            Text(
+              'إرسال رسالة لولي الأمر؟',
+              style: TextStyle(
+                fontFamily: 'cairo',
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          _getMessagePreview(),
+          style: const TextStyle(fontFamily: 'cairo', fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text(
+              'لاحقاً',
+              style: TextStyle(fontFamily: 'cairo', color: Colors.grey),
+            ),
+          ),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pop(context, true),
+            icon: const Icon(Icons.send_rounded, size: 18),
+            label: const Text('إرسال', style: TextStyle(fontFamily: 'cairo')),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF25D366),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (sendMessage == true) {
+      final teacherName = await _getTeacherName();
+      final success = await WhatsAppService.instance.sendMessageToParent(
+        student: widget.student,
+        activity: activity,
+        teacherName: teacherName,
+      );
+
+      if (!mounted) return;
+
+      if (success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ تم فتح واتساب بنجاح'),
+            backgroundColor: _kSuccess,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('❌ تعذر فتح واتساب'),
+            backgroundColor: _kDanger,
+          ),
+        );
+      }
+    }
+
+    if (mounted) Navigator.pop(context, true);
+  }
+
+  String _getMessagePreview() {
+    if (isPresent == false && _originalPresent == true) {
+      return 'سيتم إرسال رسالة لولي الأمر تفيد بغياب الطالب.';
+    }
+    return 'سيتم إرسال رسالة لولي الأمر تحتوي على تقييم الطالب (${studentRating.toStringAsFixed(1)}/10).';
+  }
+
+  /// ✅ جلب اسم المدرس
+  Future<String> _getTeacherName() async {
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null) return 'المدرس';
+
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .get();
+
+      return doc.data()?['name'] ?? 'المدرس';
+    } catch (e) {
+      return 'المدرس';
     }
   }
 
@@ -232,6 +385,7 @@ class _EditAttendanceStateState extends State<EditAttendanceState> {
                 maxLines: 2,
               ),
             ),
+
             // ================== تقييم الطالب ==================
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -244,9 +398,7 @@ class _EditAttendanceStateState extends State<EditAttendanceState> {
                     fontFamily: "cairo",
                   ),
                 ),
-
                 const SizedBox(height: 10),
-
                 Row(
                   children: [
                     const Icon(
@@ -254,9 +406,7 @@ class _EditAttendanceStateState extends State<EditAttendanceState> {
                       color: Colors.amber,
                       size: 30,
                     ),
-
                     const SizedBox(width: 8),
-
                     Text(
                       "${studentRating.toStringAsFixed(1)} / 10",
                       style: const TextStyle(
@@ -267,7 +417,6 @@ class _EditAttendanceStateState extends State<EditAttendanceState> {
                     ),
                   ],
                 ),
-
                 Slider(
                   value: studentRating,
                   min: 0,
@@ -276,14 +425,12 @@ class _EditAttendanceStateState extends State<EditAttendanceState> {
                   label: studentRating.toStringAsFixed(1),
                   activeColor: Colors.amber,
                   inactiveColor: Colors.grey.shade300,
-
                   onChanged: (value) {
                     setState(() {
                       studentRating = value;
                     });
                   },
                 ),
-
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: const [
@@ -309,6 +456,7 @@ class _EditAttendanceStateState extends State<EditAttendanceState> {
                 ),
               ],
             ),
+
             // ================== التاريخ ==================
             _cardShell(
               child: Row(
