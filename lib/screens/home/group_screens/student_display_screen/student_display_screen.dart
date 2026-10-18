@@ -1,15 +1,19 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/auth/firestore_path.dart';
 import 'package:seba/model/activity_model_type.dart';
+import 'package:seba/model/group_model.dart';
 import 'package:seba/model/student_model.dart';
 import 'package:seba/screens/statistics/statistics_screen.dart';
 import 'package:seba/screens/attendance/qr_scan_screen.dart';
 import 'package:seba/screens/student/add_student_data.dart';
 import 'package:seba/screens/student/edit_student/edit_student_screen.dart';
+import 'package:seba/screens/student/qr/group_qr_pdf_builder.dart';
 import 'package:seba/screens/student/student_profile/student_profile_screen.dart';
 
 // ================== نظام الألوان الحديث والموحد ==================
@@ -312,6 +316,110 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
         attendancePresent: isPresent,
       ).toMap(),
     );
+  }
+
+  Future<void> _printGroupQrCards() async {
+    var isLoadingDialogOpen = true;
+    unawaited(
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => PopScope(
+          canPop: false,
+          child: AlertDialog(
+            content: Row(
+              children: [
+                const SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 3,
+                    color: _kPrimary,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                const Expanded(
+                  child: Text(
+                    'جارٍ تجهيز كروت QR...',
+                    style: TextStyle(fontFamily: 'cairo'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    void closeLoadingDialog() {
+      if (!isLoadingDialogOpen || !mounted) return;
+      isLoadingDialogOpen = false;
+      Navigator.of(context, rootNavigator: true).pop();
+    }
+
+    try {
+      final studentsSnapshot = await FirestorePaths.students
+          .where('groupIds', arrayContains: widget.groupId)
+          .get();
+      if (!mounted) return;
+
+      if (studentsSnapshot.docs.isEmpty) {
+        closeLoadingDialog();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'لا يوجد طلاب في هذه المجموعة',
+              style: TextStyle(fontFamily: 'cairo'),
+            ),
+          ),
+        );
+        return;
+      }
+
+      final groupDocument = await FirestorePaths.groups
+          .doc(widget.groupId)
+          .get();
+      if (!mounted) return;
+      if (!groupDocument.exists) {
+        throw StateError('تعذر العثور على بيانات المجموعة');
+      }
+
+      final group = GroupModel.fromFirestore(groupDocument);
+      final groupName = group.name?.trim().isNotEmpty == true
+          ? group.name!.trim()
+          : 'المجموعة';
+      final groupLabel = [group.subject, group.grade, groupName]
+          .whereType<String>()
+          .map((part) => part.trim())
+          .where((part) => part.isNotEmpty)
+          .join(' - ');
+      final students = studentsSnapshot.docs
+          .map(StudentModel.fromFirestore)
+          .toList();
+      final pdfBytes = await GroupQrPdfBuilder.build(
+        groupName: groupName,
+        groupLabel: groupLabel.isEmpty ? groupName : groupLabel,
+        students: students,
+      );
+      if (!mounted) return;
+
+      closeLoadingDialog();
+      await Printing.layoutPdf(
+        name: 'QR_$groupName.pdf',
+        onLayout: (_) async => pdfBytes,
+      );
+    } catch (error) {
+      closeLoadingDialog();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'تعذر تجهيز ملف QR للطباعة: $error',
+            style: const TextStyle(fontFamily: 'cairo'),
+          ),
+        ),
+      );
+    }
   }
 
   Future<bool> hasDuplicateSubjectGroups(StudentModel student) async {
@@ -1258,6 +1366,15 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
                     ),
                   ),
                   actions: [
+                    if (AppSession.hasPermission('attendance'))
+                      IconButton(
+                        tooltip: 'طباعة QR للطلاب',
+                        onPressed: _printGroupQrCards,
+                        icon: const Icon(
+                          Icons.qr_code_2_rounded,
+                          color: _kPrimary,
+                        ),
+                      ),
                     Padding(
                       padding: const EdgeInsets.only(left: 8.0),
                       child: Material(
