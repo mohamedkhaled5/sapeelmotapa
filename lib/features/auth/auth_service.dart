@@ -18,7 +18,10 @@ class AuthService {
 
   Future<void> _ensureGoogleSignInInitialized() async {
     if (_googleSignInInitialized) return;
-    await _googleSignIn.initialize();
+    await _googleSignIn.initialize(
+      serverClientId:
+          '722367102655-ilbpgvmuqe6ik7ocjmeeoap5hpb4t7an.apps.googleusercontent.com',
+    );
     _googleSignInInitialized = true;
   }
 
@@ -189,8 +192,9 @@ class AuthService {
     GoogleSignInAccount googleUser;
     try {
       googleUser = await _googleSignIn.authenticate();
-    } catch (_) {
-      return;
+    } on GoogleSignInException catch (e) {
+      print('❌ Google SignIn error: ${e.code} - ${e.description}');
+      rethrow; // ⬅️ أو ارمِ استثناء واضح
     }
 
     final idToken = googleUser.authentication.idToken;
