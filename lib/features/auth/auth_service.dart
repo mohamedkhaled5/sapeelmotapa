@@ -20,7 +20,7 @@ class AuthService {
     if (_googleSignInInitialized) return;
     await _googleSignIn.initialize(
       serverClientId:
-          '722367102655-ilbpgvmuqe6ik7ocjmeeoap5hpb4t7an.apps.googleusercontent.com',
+          '552968748586-0um2u05jt9fd4udu0plguciipla0deii.apps.googleusercontent.com',
     );
     _googleSignInInitialized = true;
   }

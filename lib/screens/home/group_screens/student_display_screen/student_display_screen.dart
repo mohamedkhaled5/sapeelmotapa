@@ -7,6 +7,7 @@ import 'package:seba/features/auth/firestore_path.dart';
 import 'package:seba/model/activity_model_type.dart';
 import 'package:seba/model/student_model.dart';
 import 'package:seba/screens/statistics/statistics_screen.dart';
+import 'package:seba/screens/attendance/qr_scan_screen.dart';
 import 'package:seba/screens/student/add_student_data.dart';
 import 'package:seba/screens/student/edit_student/edit_student_screen.dart';
 import 'package:seba/screens/student/student_profile/student_profile_screen.dart';
@@ -1365,35 +1366,68 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
           );
         },
       ),
-      floatingActionButton: AppSession.hasPermission('createStudent')
-          ? FloatingActionButton.extended(
-              backgroundColor: _kPrimary,
-              elevation: 4,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-              ),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => AddStudentData(groupId: widget.groupId),
+      floatingActionButton:
+          AppSession.hasPermission('createStudent') ||
+              AppSession.hasPermission('attendance')
+          ? Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (AppSession.hasPermission('attendance')) ...[
+                  FloatingActionButton(
+                    heroTag: "groupQrScan",
+                    tooltip: "تسجيل الحضور بالـ QR",
+                    backgroundColor: Colors.white,
+                    foregroundColor: _kPrimary,
+                    elevation: 2,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: const BorderSide(color: _kCardBorder),
+                    ),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => QrScanScreen(groupId: widget.groupId),
+                        ),
+                      );
+                    },
+                    child: const Icon(Icons.qr_code_scanner_rounded),
                   ),
-                );
-              },
-              icon: const Icon(
-                Icons.person_add_alt_1_rounded,
-                color: Colors.white,
-                size: 22,
-              ),
-              label: const Text(
-                "طالب جديد",
-                style: TextStyle(
-                  fontFamily: 'cairo',
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                ),
-              ),
+                  if (AppSession.hasPermission('createStudent'))
+                    const SizedBox(width: 10),
+                ],
+                if (AppSession.hasPermission('createStudent'))
+                  FloatingActionButton.extended(
+                    backgroundColor: _kPrimary,
+                    elevation: 4,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              AddStudentData(groupId: widget.groupId),
+                        ),
+                      );
+                    },
+                    icon: const Icon(
+                      Icons.person_add_alt_1_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                    label: const Text(
+                      "طالب جديد",
+                      style: TextStyle(
+                        fontFamily: 'cairo',
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+              ],
             )
           : null,
     );

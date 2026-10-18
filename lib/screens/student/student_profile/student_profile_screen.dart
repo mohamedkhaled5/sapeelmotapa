@@ -10,6 +10,8 @@ import 'package:seba/model/student_model.dart';
 import 'package:seba/screens/report/report_data_service.dart';
 import 'package:seba/screens/report/student_report_pdf_builder.dart';
 import 'package:seba/screens/report/student_report_screen.dart';
+import 'package:seba/screens/attendance/qr_scan_screen.dart';
+import 'package:seba/screens/student/qr/student_qr_card_screen.dart';
 import 'package:seba/screens/student/student_profile/add_exam.dart/add_exam_screen.dart';
 import 'package:seba/screens/student/student_profile/add_exam.dart/edit_exam_screen.dart';
 import 'package:seba/screens/student/student_profile/attendance_operation/add_attendance_state.dart';
@@ -1037,7 +1039,25 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
                 color: _kNavy,
               ),
             ),
-            actions: [reportButton],
+            actions: [
+              IconButton(
+                tooltip: 'كارت QR للطالب',
+                icon: const Icon(
+                  Icons.qr_code_2_rounded,
+                  color: _kPrimary,
+                ),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          StudentQrCardScreen(student: widget.student),
+                    ),
+                  );
+                },
+              ),
+              reportButton,
+            ],
             bottom: groupIds.isNotEmpty
                 ? PreferredSize(
                     preferredSize: const Size.fromHeight(54),
@@ -1126,6 +1146,32 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
           if (AppSession.hasPermission('attendance')) ...[
+            FloatingActionButton(
+              heroTag: "qrScan",
+              tooltip: "تسجيل الحضور بالـ QR",
+              backgroundColor: Colors.white,
+              foregroundColor: _kPrimary,
+              elevation: 2,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: _kCardBorder),
+              ),
+              onPressed: () {
+                final gid = _currentGroupId;
+                if (gid == null) return;
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => QrScanScreen(
+                      groupId: gid,
+                      groupName: _groupLabel(gid),
+                    ),
+                  ),
+                );
+              },
+              child: const Icon(Icons.qr_code_scanner_rounded),
+            ),
+            const SizedBox(width: 10),
             FloatingActionButton(
               heroTag: "addAttendance",
               tooltip: "إضافة حضور",
