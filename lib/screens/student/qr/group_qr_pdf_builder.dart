@@ -5,7 +5,7 @@ import 'package:seba/model/student_model.dart';
 
 class GroupQrPdfBuilder {
   static const _cardsPerPage = 24;
-  static const _cardSize = 42 * PdfPageFormat.mm;
+  static const _cardSize = 40 * PdfPageFormat.mm;
   static const _cardSpacing = 2 * PdfPageFormat.mm;
 
   static Future<Uint8List> build({
