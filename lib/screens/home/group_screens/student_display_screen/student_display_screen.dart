@@ -30,6 +30,8 @@ const _kSuccess = Color(0xFF10B981); // أخضر زمردي
 const _kSuccessBg = Color(0xFFECFDF5); // خلفية الحضور الخفيفة
 const _kWarning = Color(0xFFF59E0B); // تحذير كهرماني
 
+enum _StudentSortMode { alphabetical, unrecordedTodayFirst, recordedTodayFirst }
+
 class StudentDisplayScreen extends StatefulWidget {
   final String groupId;
   const StudentDisplayScreen({super.key, required this.groupId});
@@ -43,6 +45,9 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
 
   bool _isSelectionMode = false;
   final Set<String> _selectedStudentIds = {};
+  _StudentSortMode _sortMode = _StudentSortMode.alphabetical;
+  String? _todayAttendanceStatsKey;
+  Future<Map<String, List<StudentModel>>>? _todayAttendanceStatsFuture;
   double studentRating = 0.0;
   @override
   void initState() {
@@ -316,6 +321,12 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
         attendancePresent: isPresent,
       ).toMap(),
     );
+    if (mounted) {
+      setState(() {
+        _todayAttendanceStatsKey = null;
+        _todayAttendanceStatsFuture = null;
+      });
+    }
   }
 
   Future<void> _printGroupQrCards() async {
@@ -772,33 +783,95 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
     final List<StudentModel> present = [];
     final List<StudentModel> absent = [];
 
-    for (var student in students) {
-      if (student.id == null) continue;
+    final studentStatuses = await Future.wait(
+      students.map((student) async {
+        final studentId = student.id;
+        if (studentId == null) return null;
 
-      final snap = await FirestorePaths.studentActivities(student.id!)
-          .where('groupId', isEqualTo: widget.groupId)
-          .where('type', isEqualTo: ActivityType.attendance.name)
-          .get();
+        final snap = await FirestorePaths.studentActivities(studentId)
+            .where('groupId', isEqualTo: widget.groupId)
+            .where('type', isEqualTo: ActivityType.attendance.name)
+            .get();
 
-      for (var doc in snap.docs) {
-        final data = doc.data();
-        if (_isSameDay(data['date']?.toString())) {
-          if (data['attendancePresent'] == true) {
-            present.add(student);
-          } else {
-            absent.add(student);
+        bool? isPresent;
+        for (final doc in snap.docs) {
+          final data = doc.data();
+          if (_isSameDay(data['date']?.toString())) {
+            isPresent = data['attendancePresent'] == true;
+            break;
           }
-          break;
         }
+        return isPresent == null ? null : MapEntry(student, isPresent);
+      }),
+    );
+
+    for (final status in studentStatuses) {
+      if (status == null) continue;
+      if (status.value) {
+        present.add(status.key);
+      } else {
+        absent.add(status.key);
       }
     }
 
     return {'present': present, 'absent': absent};
   }
 
+  Future<Map<String, List<StudentModel>>> _todayAttendanceStatsFor(
+    List<StudentModel> students,
+  ) {
+    final studentIds = students.map((student) => student.id ?? '').toList()
+      ..sort();
+    final now = DateTime.now();
+    final dayKey = '${now.year}-${now.month}-${now.day}';
+    final key = '${widget.groupId}:$dayKey:${studentIds.join(',')}';
+    if (_todayAttendanceStatsKey != key ||
+        _todayAttendanceStatsFuture == null) {
+      _todayAttendanceStatsKey = key;
+      _todayAttendanceStatsFuture = _fetchTodayAttendanceStats(students);
+    }
+    return _todayAttendanceStatsFuture!;
+  }
+
+  List<StudentModel> _sortStudents(
+    List<StudentModel> students,
+    Set<String> recordedTodayIds,
+  ) {
+    final sortedStudents = [...students];
+    sortedStudents.sort((first, second) {
+      if (_sortMode != _StudentSortMode.alphabetical) {
+        final firstRecorded = recordedTodayIds.contains(first.id);
+        final secondRecorded = recordedTodayIds.contains(second.id);
+        if (firstRecorded != secondRecorded) {
+          final firstComesFirst =
+              _sortMode == _StudentSortMode.recordedTodayFirst
+              ? firstRecorded
+              : !firstRecorded;
+          return firstComesFirst ? -1 : 1;
+        }
+      }
+
+      final firstName = _normalizeStudentName(first.name);
+      final secondName = _normalizeStudentName(second.name);
+      final byName = firstName.compareTo(secondName);
+      if (byName != 0) return byName;
+      return (first.id ?? '').compareTo(second.id ?? '');
+    });
+    return sortedStudents;
+  }
+
+  String _normalizeStudentName(String? name) {
+    return (name ?? '')
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[\u064B-\u065F\u0670]'), '')
+        .replaceAll(RegExp('[أإآٱ]'), 'ا')
+        .replaceAll('ى', 'ي');
+  }
+
   Widget _buildStudentsCountHeader(List<StudentModel> students) {
     return FutureBuilder<Map<String, List<StudentModel>>>(
-      future: _fetchTodayAttendanceStats(students),
+      future: _todayAttendanceStatsFor(students),
       builder: (context, snapshot) {
         final presentStudents = snapshot.data?['present'] ?? [];
         final absentStudents = snapshot.data?['absent'] ?? [];
@@ -1366,6 +1439,38 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
                     ),
                   ),
                   actions: [
+                    PopupMenuButton<_StudentSortMode>(
+                      tooltip: 'ترتيب الطلاب',
+                      icon: const Icon(
+                        Icons.sort_by_alpha_rounded,
+                        color: _kPrimary,
+                      ),
+                      initialValue: _sortMode,
+                      onSelected: (mode) => setState(() => _sortMode = mode),
+                      itemBuilder: (context) => const [
+                        PopupMenuItem(
+                          value: _StudentSortMode.alphabetical,
+                          child: Text(
+                            'أبجديًا',
+                            style: TextStyle(fontFamily: 'cairo'),
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: _StudentSortMode.unrecordedTodayFirst,
+                          child: Text(
+                            'غير المسجّل لهم اليوم أولًا',
+                            style: TextStyle(fontFamily: 'cairo'),
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: _StudentSortMode.recordedTodayFirst,
+                          child: Text(
+                            'المسجّل لهم اليوم أولًا',
+                            style: TextStyle(fontFamily: 'cairo'),
+                          ),
+                        ),
+                      ],
+                    ),
                     if (AppSession.hasPermission('attendance'))
                       IconButton(
                         tooltip: 'طباعة QR للطلاب',
@@ -1468,17 +1573,29 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
               .map((doc) => StudentModel.fromFirestore(doc))
               .toList();
 
-          return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
-            itemCount: students.length + 1,
-            physics: const BouncingScrollPhysics(),
-            itemBuilder: (context, index) {
-              if (index == 0) {
-                return _buildStudentsCountHeader(students);
-              }
+          return FutureBuilder<Map<String, List<StudentModel>>>(
+            future: _todayAttendanceStatsFor(students),
+            builder: (context, attendanceSnapshot) {
+              final todayStats = attendanceSnapshot.data;
+              final recordedTodayIds = {
+                ...?todayStats?['present']?.map((student) => student.id),
+                ...?todayStats?['absent']?.map((student) => student.id),
+              }.whereType<String>().toSet();
+              final sortedStudents = _sortStudents(students, recordedTodayIds);
 
-              final student = students[index - 1];
-              return _buildStudentCard(student, index - 1);
+              return ListView.builder(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
+                itemCount: sortedStudents.length + 1,
+                physics: const BouncingScrollPhysics(),
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    return _buildStudentsCountHeader(students);
+                  }
+
+                  final student = sortedStudents[index - 1];
+                  return _buildStudentCard(student, index - 1);
+                },
+              );
             },
           );
         },
@@ -1500,13 +1617,18 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
                       borderRadius: BorderRadius.circular(16),
                       side: const BorderSide(color: _kCardBorder),
                     ),
-                    onPressed: () {
-                      Navigator.push(
+                    onPressed: () async {
+                      await Navigator.push(
                         context,
                         MaterialPageRoute(
                           builder: (_) => QrScanScreen(groupId: widget.groupId),
                         ),
                       );
+                      if (!mounted) return;
+                      setState(() {
+                        _todayAttendanceStatsKey = null;
+                        _todayAttendanceStatsFuture = null;
+                      });
                     },
                     child: const Icon(Icons.qr_code_scanner_rounded),
                   ),
