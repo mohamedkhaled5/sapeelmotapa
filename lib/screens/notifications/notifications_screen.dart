@@ -75,17 +75,21 @@ class NotificationsScreen extends StatelessWidget {
                         : '';
                     final isRead = data['read'] == true;
 
-                    return Container(
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: isRead
-                              ? const Color(0xFFE2E8F0)
-                              : _primary.withValues(alpha: 0.25),
-                        ),
+                    final cardShape = RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(
+                        color: isRead
+                            ? const Color(0xFFE2E8F0)
+                            : _primary.withValues(alpha: 0.25),
                       ),
+                    );
+
+                    return Material(
+                      color: Colors.white,
+                      shape: cardShape,
+                      clipBehavior: Clip.antiAlias,
                       child: ListTile(
+                        shape: cardShape,
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 16,
                           vertical: 8,
