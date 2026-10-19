@@ -50,6 +50,58 @@ class PushNotificationService {
     return _messaging.getToken();
   }
 
+  Future<void> saveReceivedMessage(RemoteMessage message) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) {
+      debugPrint('تعذر حفظ الإشعار لعدم وجود مستخدم مسجل الدخول.');
+      return;
+    }
+
+    final notification = message.notification;
+    final data = message.data;
+    final title = notification?.title?.trim().isNotEmpty == true
+        ? notification!.title!.trim()
+        : (data['title']?.toString().trim().isNotEmpty == true
+              ? data['title'].toString().trim()
+              : 'إشعار جديد');
+    final body = notification?.body?.trim().isNotEmpty == true
+        ? notification!.body!.trim()
+        : data['body']?.toString().trim() ?? '';
+    final messageId = message.messageId;
+    final notificationId = messageId == null || messageId.isEmpty
+        ? null
+        : messageId.replaceAll('/', '_');
+
+    try {
+      final notifications = FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('notifications');
+      final document = notificationId == null
+          ? notifications.doc()
+          : notifications.doc(notificationId);
+
+      await FirebaseFirestore.instance.runTransaction((transaction) async {
+        final existingNotification = await transaction.get(document);
+        if (existingNotification.exists) return;
+
+        transaction.set(document, {
+          'title': title,
+          'body': body,
+          'data': data,
+          'messageId': messageId,
+          'receivedAt': FieldValue.serverTimestamp(),
+          'sentAt': message.sentTime == null
+              ? null
+              : Timestamp.fromDate(message.sentTime!),
+          'read': false,
+        });
+      });
+    } on FirebaseException catch (error) {
+      debugPrint('تعذر حفظ الإشعار في Firestore: ${error.message}');
+    }
+  }
+
   Future<void> _initialize(String uid) async {
     try {
       await _messaging.requestPermission();
@@ -78,6 +130,7 @@ class PushNotificationService {
       final initialMessage = await _messaging.getInitialMessage();
       if (initialMessage != null) {
         debugPrint('Notification tapped (terminated): ${initialMessage.data}');
+        await saveReceivedMessage(initialMessage);
         // TODO: Navigate based on initialMessage.data['screen'] later.
       }
     } on FirebaseException catch (error) {
@@ -111,7 +164,10 @@ class PushNotificationService {
     );
 
     FirebaseMessaging.onMessage.listen(
-      _showForegroundNotification,
+      (message) {
+        unawaited(saveReceivedMessage(message));
+        _showForegroundNotification(message);
+      },
       onError: (Object error) {
         debugPrint('حدث خطأ أثناء استقبال إشعار في المقدمة: $error');
       },
@@ -120,6 +176,7 @@ class PushNotificationService {
     FirebaseMessaging.onMessageOpenedApp.listen(
       (message) {
         debugPrint('Notification tapped (background): ${message.data}');
+        unawaited(saveReceivedMessage(message));
         // TODO: Navigate based on message.data['screen'] later.
       },
       onError: (Object error) {

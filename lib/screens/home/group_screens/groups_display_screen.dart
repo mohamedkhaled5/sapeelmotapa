@@ -10,6 +10,7 @@ import 'package:seba/model/group_model.dart';
 import 'package:seba/screens/home/group_screens/create_group.dart';
 import 'package:seba/screens/home/group_screens/student_display_screen/general_student_display_screen.dart';
 import 'package:seba/screens/home/group_screens/student_display_screen/student_display_screen.dart';
+import 'package:seba/screens/notifications/notifications_screen.dart';
 import 'package:seba/screens/settings/settings_screen.dart';
 import 'package:seba/screens/statistics/statistics_screen.dart';
 import 'package:seba/screens/student/add_student_general_screen.dart';
@@ -789,6 +790,18 @@ class _GroupsDisplayScreenState extends State<GroupsDisplayScreen> {
                           ),
                         );
                       },
+                    ),
+                    // زر سجل الإشعارات
+                    _buildActionButton(
+                      icon: Icons.notifications_none_rounded,
+                      tooltip: "الإشعارات",
+                      iconColor: _kPrimary,
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const NotificationsScreen(),
+                        ),
+                      ),
                     ),
                     const SizedBox(width: 8),
                     // أضف الزر داخل actions في AppBar العادي:
