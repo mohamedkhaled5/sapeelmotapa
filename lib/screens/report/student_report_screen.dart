@@ -13,7 +13,6 @@ import 'package:seba/screens/report/student_report_data.dart';
 import 'package:seba/screens/report/student_report_pdf_builder.dart';
 import 'package:screenshot/screenshot.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:widgets_to_image/widgets_to_image.dart';
 
 // ================== نظام الألوان الموحّد للشاشة ==================
 const _kNavy = Color(0xFF16213E);
@@ -27,14 +26,7 @@ const _kSuccessBg = Color(0xFFE4F5EC);
 const _kDanger = Color(0xFFD1483F);
 const _kDangerBg = Color(0xFFFBE9E7);
 
-/// شاشة "بيانات الطالب" الشاملة داخل التطبيق - ملخص بصري لكل حاجة
-/// عن الطالب (بياناته، حضوره وغيابه، أداؤه في الامتحانات لكل مجموعة)
-/// قبل ما يتصدّر كـ PDF لو حاب.
-///
-/// ⚠️ نقطة توسع مستقبلية: قسم "الملاحظات" (زي في التصميم المرجعي)
-/// مش موجود هنا لأن مفيش Collection أو شاشة ملاحظات مبنية في النظام
-/// لسه - بس الصلاحية 'notes' محجوزة له بالفعل في نظام صلاحيات
-/// المساعدين، فلو حبيت نضيفه، المكان جاهز هنا في نفس تصميم الكارت.
+/// تقرير مباشر بملخص بيانات الطالب وحضوره وتقييماته ونتائجه في الاختبارات.
 class StudentReportScreen extends StatefulWidget {
   const StudentReportScreen({super.key, required this.student});
 
@@ -47,9 +39,8 @@ class StudentReportScreen extends StatefulWidget {
 class _StudentReportScreenState extends State<StudentReportScreen> {
   late Future<StudentReportData> _reportFuture;
   bool _isExportingPdf = false;
-  final ScreenshotController screenshotController = ScreenshotController();
-  final WidgetsToImageController widgetsToImageController =
-      WidgetsToImageController();
+  bool _isSharingReport = false;
+
   @override
   void initState() {
     super.initState();
@@ -132,16 +123,28 @@ class _StudentReportScreenState extends State<StudentReportScreen> {
     );
   }
 
-  Future<void> shareScreen() async {
-    try {
-      final bytes = await widgetsToImageController.capture();
+  Future<void> shareScreen(StudentReportData data) async {
+    if (_isSharingReport) return;
+    setState(() => _isSharingReport = true);
 
-      if (bytes == null) return;
+    try {
+      final screenWidth = MediaQuery.sizeOf(context).width;
+      final bytes = await ScreenshotController().captureFromLongWidget(
+        _buildShareableReport(data, width: screenWidth),
+        context: context,
+        constraints: BoxConstraints(
+          minWidth: screenWidth,
+          maxWidth: screenWidth,
+          maxHeight: double.infinity,
+        ),
+        pixelRatio: 2,
+        delay: const Duration(milliseconds: 300),
+      );
 
       final dir = await getTemporaryDirectory();
-
-      final file = File("${dir.path}/student_report.png");
-
+      final file = File(
+        '${dir.path}/student_report_${DateTime.now().millisecondsSinceEpoch}.png',
+      );
       await file.writeAsBytes(bytes);
 
       await SharePlus.instance.share(
@@ -157,158 +160,108 @@ class _StudentReportScreenState extends State<StudentReportScreen> {
         ),
       );
     } catch (e) {
-      debugPrint(e.toString());
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('تعذرت مشاركة التقرير: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _isSharingReport = false);
     }
+  }
+
+  Widget _buildShareableReport(
+    StudentReportData data, {
+    required double width,
+  }) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Container(
+        width: width,
+        color: _kPageBg,
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'ملخص الطالب',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'cairo',
+                fontWeight: FontWeight.bold,
+                fontSize: 20,
+                color: _kNavy,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'تاريخ التقرير: ${data.generatedAt.toLocal().toString().substring(0, 16)}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontFamily: 'cairo',
+                fontSize: 11,
+                color: _kHint,
+              ),
+            ),
+            const SizedBox(height: 14),
+            _buildHeaderCard(data),
+            const SizedBox(height: 14),
+            _buildAttendanceCard(data),
+            const SizedBox(height: 14),
+            _buildPerformanceCard(data),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return WidgetsToImage(
-      controller: widgetsToImageController,
-      child: Scaffold(
-        backgroundColor: _kPageBg,
-        appBar: AppBar(
-          backgroundColor: _kNavy,
-          elevation: 0,
-          centerTitle: true,
-          title: const Text(
-            "بيانات الطالب",
-            style: TextStyle(
-              fontFamily: 'cairo',
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
+    return Scaffold(
+      backgroundColor: _kPageBg,
+      appBar: AppBar(
+        backgroundColor: _kNavy,
+        elevation: 0,
+        centerTitle: true,
+        title: const Text(
+          "بيانات الطالب",
+          style: TextStyle(
+            fontFamily: 'cairo',
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
           ),
         ),
-        body: Stack(
-          children: [
-            AbsorbPointer(
-              absorbing: true,
-              child: Opacity(
-                opacity: 0.35,
-                child: FutureBuilder<StudentReportData>(
-                  future: _reportFuture,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    if (snapshot.hasError) {
-                      return Center(child: Text('حدث خطأ: ${snapshot.error}'));
-                    }
+      ),
+      body: FutureBuilder<StudentReportData>(
+        future: _reportFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(child: Text('حدث خطأ: ${snapshot.error}'));
+          }
 
-                    final data = snapshot.data!;
-
-                    return Stack(
-                      children: [
-                        ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
-                          children: [
-                            _buildHeaderCard(data),
-                            const SizedBox(height: 14),
-                            _buildAttendanceCard(data),
-                            const SizedBox(height: 14),
-                            _buildPerformanceCard(data),
-                            const SizedBox(height: 14),
-                            if (data.groupSections.length > 1)
-                              _buildPerGroupBreakdown(data),
-                          ],
-                        ),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: _buildActionBar(data),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-            ),
-            // 2️⃣ الرسالة التوضيحية في منتصف الشاشة (قريباً)
-            Center(
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 24),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 28,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: _kCardBorder),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x1A16213E),
-                      blurRadius: 20,
-                      offset: Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+          final data = snapshot.data!;
+          return Column(
+            children: [
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                   children: [
-                    Container(
-                      width: 70,
-                      height: 70,
-                      decoration: const BoxDecoration(
-                        color: _kIconBg,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.auto_awesome_rounded,
-                        color: _kNavy,
-                        size: 36,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    const Text(
-                      "ميزة التقارير المباشرة متوفرة قريباً!",
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: 'cairo',
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
-                        color: _kNavy,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      "نعمل حالياً على تطوير التقرير المباشر التفاعلي ليكون متاحاً بشكل أشمل وأسهل للمشاركة دون اي صعوبه.",
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: 'cairo',
-                        fontSize: 13,
-                        height: 1.6,
-                        color: Colors.grey.shade600,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _kNavy.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Text(
-                        "قريباً في التحديث القادم 🚀",
-                        style: TextStyle(
-                          fontFamily: 'cairo',
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                          color: _kNavy,
-                        ),
-                      ),
-                    ),
+                    _buildHeaderCard(data),
+                    const SizedBox(height: 14),
+                    _buildAttendanceCard(data),
+                    const SizedBox(height: 14),
+                    _buildPerformanceCard(data),
                   ],
                 ),
               ),
-            ),
-          ],
-        ),
+              _buildActionBar(data),
+            ],
+          );
+        },
       ),
     );
   }
@@ -371,61 +324,8 @@ class _StudentReportScreenState extends State<StudentReportScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          const Divider(height: 1, color: _kCardBorder),
-          const SizedBox(height: 12),
-          _infoRow(Icons.phone_rounded, "هاتف ولي الأمر", student.phone ?? '—'),
-          const SizedBox(height: 10),
-          _infoRow(
-            Icons.groups_2_rounded,
-            "ولي الأمر",
-            student.parentName ?? '—',
-          ),
-          const SizedBox(height: 10),
-          _infoRow(
-            Icons.family_restroom_rounded,
-            "صلة القرابة",
-            student.parentRelation ?? '—',
-          ),
         ],
       ),
-    );
-  }
-
-  Widget _infoRow(IconData icon, String label, String value) {
-    return Row(
-      children: [
-        Container(
-          width: 32,
-          height: 32,
-          decoration: const BoxDecoration(
-            color: _kIconBg,
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, color: _kNavy, size: 16),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            value,
-            textAlign: TextAlign.right,
-            style: const TextStyle(
-              fontFamily: 'cairo',
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
-              color: _kNavyLight,
-            ),
-          ),
-        ),
-        Text(
-          label,
-          style: const TextStyle(
-            fontFamily: 'cairo',
-            fontSize: 12,
-            color: _kHint,
-          ),
-        ),
-      ],
     );
   }
 
@@ -632,48 +532,6 @@ class _StudentReportScreenState extends State<StudentReportScreen> {
     );
   }
 
-  // ================== تفصيل الحضور والدرجات لكل مجموعة ==================
-  Widget _buildPerGroupBreakdown(StudentReportData data) {
-    return _card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _cardTitle("تفصيل حسب المادة", Icons.list_alt_rounded),
-          const SizedBox(height: 10),
-          ...data.groupSections.map((section) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                children: [
-                  if (section.totalExams > 0)
-                    _miniTag(
-                      Icons.grade_rounded,
-                      "${section.averageExamPercentage.toStringAsFixed(0)}%",
-                    ),
-                  const SizedBox(width: 6),
-                  _miniTag(
-                    Icons.event_available_rounded,
-                    "${(section.attendanceRate * 100).toStringAsFixed(0)}%",
-                  ),
-                  const Spacer(),
-                  Text(
-                    "${section.group.subject ?? ''} - ${section.group.grade ?? ''}",
-                    style: const TextStyle(
-                      fontFamily: 'cairo',
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12.5,
-                      color: _kNavyLight,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
-        ],
-      ),
-    );
-  }
-
   // ================== شريط الإجراءات السفلي ==================
   Widget _buildActionBar(StudentReportData data) {
     return Container(
@@ -747,7 +605,12 @@ class _StudentReportScreenState extends State<StudentReportScreen> {
               onTap: _isExportingPdf ? null : () => _exportPdf(data),
             ),
           const Spacer(),
-          _actionButton(icon: Icons.share, label: "مشاركة", onTap: shareScreen),
+          _actionButton(
+            icon: Icons.share,
+            label: "مشاركة",
+            isLoading: _isSharingReport,
+            onTap: _isSharingReport ? null : () => shareScreen(data),
+          ),
           const Spacer(),
         ],
       ),
@@ -777,11 +640,11 @@ class _StudentReportScreenState extends State<StudentReportScreen> {
                 shape: BoxShape.circle,
               ),
               child: isLoading
-                  ? const Padding(
-                      padding: EdgeInsets.all(13),
+                  ? Padding(
+                      padding: const EdgeInsets.all(13),
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: Colors.white,
+                        color: isPrimary ? Colors.white : _kNavy,
                       ),
                     )
                   : Icon(
