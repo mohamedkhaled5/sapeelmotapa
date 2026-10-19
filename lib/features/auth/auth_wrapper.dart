@@ -7,6 +7,7 @@ import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/assistant/assistant_status_screen.dart';
 import 'package:seba/features/auth/auth_service.dart';
 import 'package:seba/features/auth/login_screen.dart';
+import 'package:seba/features/notifications/push_notification_service.dart';
 import 'package:seba/features/subscription/presentation/guards/subscription_guard.dart';
 import 'package:seba/model/user_model.dart';
 import 'package:seba/screens/home/home_page_screen.dart';
@@ -124,6 +125,7 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
             effectiveTeacherId: widget.userId,
             role: 'admin',
           );
+          unawaited(PushNotificationService.instance.init());
           return const HomePageScreen();
         }
 
@@ -133,6 +135,7 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
             effectiveTeacherId: widget.userId,
             role: 'teacher',
           );
+          unawaited(PushNotificationService.instance.init());
           return const SubscriptionGuard(child: HomePageScreen());
         }
 
@@ -175,6 +178,7 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
                   permissions: userModel.permissions,
                 );
 
+                unawaited(PushNotificationService.instance.init());
                 return const SubscriptionGuard(child: HomePageScreen());
               },
             );
