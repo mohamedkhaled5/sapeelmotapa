@@ -108,19 +108,24 @@ class GroupQrPdfBuilder {
           pw.BarcodeWidget(
             barcode: pw.Barcode.qrCode(),
             data: 'SAPEEL-STUDENT:$studentId',
-            width: 30 * PdfPageFormat.mm,
-            height: 30 * PdfPageFormat.mm,
+            width: 26 * PdfPageFormat.mm,
+            height: 26 * PdfPageFormat.mm,
             drawText: false,
           ),
           pw.SizedBox(height: 1 * PdfPageFormat.mm),
-          pw.FittedBox(
-            child: pw.Text(
-              student.name?.trim().isNotEmpty == true
-                  ? student.name!.trim()
-                  : 'طالب',
-              maxLines: 1,
-              textAlign: pw.TextAlign.center,
-              style: pw.TextStyle(font: boldFont, fontSize: 8),
+          pw.SizedBox(
+            height: 7 * PdfPageFormat.mm,
+            child: pw.Center(
+              child: pw.FittedBox(
+                child: pw.Text(
+                  student.name?.trim().isNotEmpty == true
+                      ? student.name!.trim()
+                      : 'طالب',
+                  maxLines: 1,
+                  textAlign: pw.TextAlign.center,
+                  style: pw.TextStyle(font: boldFont, fontSize: 8),
+                ),
+              ),
             ),
           ),
         ],
