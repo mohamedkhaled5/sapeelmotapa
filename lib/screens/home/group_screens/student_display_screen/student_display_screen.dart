@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 import 'package:seba/features/assistant/app_session.dart';
+import 'package:seba/features/assistant/teacher_logo_storage.dart';
 import 'package:seba/features/auth/firestore_path.dart';
 import 'package:seba/model/activity_model_type.dart';
 import 'package:seba/model/group_model.dart';
@@ -408,16 +409,10 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
       final students = studentsSnapshot.docs
           .map(StudentModel.fromFirestore)
           .toList();
-      final teacherData = (await FirebaseFirestore.instance
-              .collection('users')
-              .doc(AppSession.effectiveTeacherId)
-              .get())
-          .data();
       final pdfBytes = await GroupQrPdfBuilder.build(
         groupLabel: groupLabel,
         students: students,
-        teacherLogo: teacherData?['teacherLogo'] as String? ??
-            teacherData?['photoUrl'] as String?,
+        teacherLogo: await TeacherLogoStorage.readDataUri(AppSession.effectiveTeacherId),
       );
       if (!mounted) return;
 

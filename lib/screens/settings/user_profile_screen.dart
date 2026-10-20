@@ -1,11 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:seba/features/auth/auth_service.dart';
 import 'package:seba/features/assistant/app_session.dart';
+import 'package:seba/features/assistant/teacher_logo_storage.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 
 class UserProfileScreen extends StatefulWidget {
@@ -17,6 +20,18 @@ class UserProfileScreen extends StatefulWidget {
 
 class _UserProfileScreenState extends State<UserProfileScreen> {
   bool _isUploadingImage = false;
+  Uint8List? _teacherLogoBytes;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTeacherLogo();
+  }
+
+  Future<void> _loadTeacherLogo() async {
+    final bytes = await TeacherLogoStorage.readBytes(AppSession.effectiveTeacherId);
+    if (mounted) setState(() => _teacherLogoBytes = bytes);
+  }
 
   Future<void> _pickTeacherLogo() async {
     final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 70);
@@ -25,7 +40,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     try {
       final bytes = await FlutterImageCompress.compressWithFile(picked.path, minWidth: 400, minHeight: 400, quality: 65);
       if (bytes == null) throw StateError('تعذر تجهيز الصورة');
-      await FirebaseFirestore.instance.collection('users').doc(AppSession.effectiveTeacherId).update({'teacherLogo': 'data:image/jpeg;base64,${base64Encode(bytes)}'});
+      await TeacherLogoStorage.save(AppSession.effectiveTeacherId, bytes);
+      if (mounted) setState(() => _teacherLogoBytes = bytes);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ شعار المدرس')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر حفظ الشعار: $e')));
@@ -182,6 +198,102 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   subtitle: const Text('اختر الشعار الذي يظهر على بطاقات الطلاب'),
                   trailing: _isUploadingImage ? const CircularProgressIndicator() : const Icon(Icons.upload_rounded),
                   onTap: _isUploadingImage ? null : _pickTeacherLogo,
+                ),
+
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    'معاينة كارت الطالب',
+                    style: TextStyle(
+                      fontFamily: 'cairo',
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                      color: Colors.blueGrey.shade900,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Builder(
+                  builder: (context) {
+                    final logoBytes = _teacherLogoBytes;
+                    return AspectRatio(
+                      aspectRatio: 1.58,
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x120F172A),
+                              blurRadius: 14,
+                              offset: Offset(0, 5),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Center(
+                                      child: logoBytes == null
+                                          ? const Text(
+                                              'ارفع الشعار لمعاينته',
+                                              textAlign: TextAlign.center,
+                                              style: TextStyle(
+                                                fontFamily: 'cairo',
+                                                fontSize: 11,
+                                                color: Colors.blueGrey,
+                                              ),
+                                            )
+                                          : Image.memory(
+                                              logoBytes,
+                                              fit: BoxFit.contain,
+                                              width: 90,
+                                              height: 90,
+                                            ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Center(
+                                      child: QrImageView(
+                                        data: 'SAPEEL-STUDENT:preview',
+                                        version: QrVersions.auto,
+                                        size: 82,
+                                        backgroundColor: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Text(
+                              'اسم الطالب',
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontFamily: 'cairo',
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                            const Text(
+                              'اسم المادة - الصف الدراسي',
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontFamily: 'cairo',
+                                color: Colors.blueGrey,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
                 ),
 
                 // باقي بيانات ومعلومات المدرس...

@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -13,6 +12,7 @@ import 'package:screenshot/screenshot.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:seba/features/auth/firestore_path.dart';
 import 'package:seba/features/assistant/app_session.dart';
+import 'package:seba/features/assistant/teacher_logo_storage.dart';
 import 'package:seba/model/student_model.dart';
 
 const _kPrimary = Color(0xFF4F46E5);
@@ -49,13 +49,10 @@ class _StudentQrCardScreenState extends State<StudentQrCardScreen> {
       subject = group.data()?['subject'] as String?;
       grade = group.data()?['grade'] as String?;
     }
-    final user = await FirebaseFirestore.instance.collection('users').doc(AppSession.effectiveTeacherId).get();
-    final teacherData = user.data();
     return {
       'subject': subject,
       'grade': grade,
-      'logo': teacherData?['teacherLogo'] as String? ??
-          teacherData?['photoUrl'] as String?,
+      'logo': await TeacherLogoStorage.readDataUri(AppSession.effectiveTeacherId),
     };
   }
 
@@ -188,8 +185,8 @@ class _StudentQrCardScreenState extends State<StudentQrCardScreen> {
                           }
                           return Column(children: [
                             Expanded(child: Row(children: [
-                              Expanded(child: Center(child: QrImageView(data: payload, version: QrVersions.auto, size: 125, backgroundColor: Colors.white, errorCorrectionLevel: QrErrorCorrectLevel.M))),
                               Expanded(child: Center(child: logo == null ? const SizedBox.shrink() : Image(image: logo, fit: BoxFit.contain, width: 105, height: 105))),
+                              Expanded(child: Center(child: QrImageView(data: payload, version: QrVersions.auto, size: 125, backgroundColor: Colors.white, errorCorrectionLevel: QrErrorCorrectLevel.M))),
                             ])),
                             Text(widget.student.name ?? 'الطالب', maxLines: 1, textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'cairo', color: _kNavy, fontWeight: FontWeight.bold, fontSize: 16)),
                             Text([data['subject'], data['grade']].where((v) => v != null && v.trim().isNotEmpty).join(' - '), maxLines: 1, style: const TextStyle(fontFamily: 'cairo', color: _kHint, fontSize: 12)),
