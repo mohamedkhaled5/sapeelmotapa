@@ -45,16 +45,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  /// إظهار الرسائل السريعة (SnackBar)
-  void _showSnackBar(String message, {bool isError = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message, textAlign: TextAlign.center),
-        backgroundColor: isError ? Colors.red : Colors.green,
-      ),
-    );
-  }
-
   /// إظهار مسحه "التسجيل كمساعد غير متاح حاليًا، سوف تفعيله قريباً" في حالة التسجيل كمساعد
   void _showComingSoonDialog() {
     AwesomeDialog(
@@ -77,12 +67,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
       errorMessage = null;
     });
 
+    var registrationSucceeded = false;
     try {
       if (selectedRole == _AccountRole.teacher) {
         await _registerTeacher();
       } else {
         await _registerAssistant();
       }
+      registrationSucceeded = true;
     } on FirebaseAuthException catch (e) {
       setState(() => errorMessage = _mapAuthError(e.code));
     } catch (e) {
@@ -91,6 +83,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
     } finally {
       if (mounted) setState(() => isLoading = false);
+    }
+    if (registrationSucceeded && mounted) {
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.of(context).pop();
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'تم إنشاء الحساب وأرسلنا رابط التفعيل إلى بريدك. إذا لم يصلك، افحص مجلد الرسائل غير المرغوب فيها (Spam أو Junk).',
+          ),
+        ),
+      );
     }
   }
 
@@ -102,6 +105,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final inputCode = subscriptionCodeController.text.trim();
 
     UserCredential? userCredential;
+    var accountDataCreated = false;
 
     try {
       // 1. إنشاء الحساب في Firebase Authentication
@@ -128,14 +132,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
         email: email,
         codeModel: codeModel,
       );
-
-      if (!mounted) return;
-
-      _showSnackBar('تم إنشاء الحساب وتفعيل الاشتراك بنجاح!');
+      accountDataCreated = true;
+      await userCredential.user!.sendEmailVerification();
+      await FirebaseAuth.instance.signOut();
     } catch (e) {
       // لو فشلت العملية بعد إنشاء Auth
       // نحاول حذف حساب Auth حتى لا يبقى حساب ناقص
-      if (userCredential?.user != null) {
+      if (accountDataCreated) {
+        await FirebaseAuth.instance.signOut();
+      } else if (userCredential?.user != null) {
         try {
           await userCredential!.user!.delete();
         } catch (_) {}
@@ -160,8 +165,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
       inviteCode: inviteCode,
     );
 
-    if (!mounted) return;
-    _showSnackBar('تم إرسال طلب الانضمام للمدرس بنجاح!');
   }
 
   String _mapAuthError(String code) {

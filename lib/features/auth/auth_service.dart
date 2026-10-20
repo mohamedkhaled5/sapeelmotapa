@@ -141,6 +141,8 @@ class AuthService {
     );
 
     await _usersCollection.doc(uid).set(userModel.toJson());
+    await credential.user!.sendEmailVerification();
+    await _auth.signOut();
     return userModel;
   }
 
@@ -172,14 +174,40 @@ class AuthService {
     );
 
     await _usersCollection.doc(uid).set(userModel.toJson());
+    await credential.user!.sendEmailVerification();
+    await _auth.signOut();
     return userModel;
   }
 
   Future<void> login({required String email, required String password}) async {
-    await _auth.signInWithEmailAndPassword(
+    final credential = await _auth.signInWithEmailAndPassword(
       email: email.trim(),
       password: password,
     );
+    final user = credential.user!;
+    await user.reload();
+    if (user.providerData.any((provider) => provider.providerId == 'password') &&
+        !(_auth.currentUser?.emailVerified ?? false)) {
+      await _auth.signOut();
+      throw const EmailVerificationRequiredException();
+    }
+  }
+
+  Future<void> resendVerificationEmail({
+    required String email,
+    required String password,
+  }) async {
+    final credential = await _auth.signInWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+    final user = credential.user!;
+    await user.reload();
+    final refreshedUser = _auth.currentUser!;
+    if (!refreshedUser.emailVerified) {
+      await refreshedUser.sendEmailVerification();
+    }
+    await _auth.signOut();
   }
 
   /// تسجيل الدخول عبر جوجل - متاح للمدرسين فقط. أي مستخدم جوجل جديد
@@ -395,4 +423,8 @@ class AuthService {
       'permissions': {},
     });
   }
+}
+
+class EmailVerificationRequiredException implements Exception {
+  const EmailVerificationRequiredException();
 }

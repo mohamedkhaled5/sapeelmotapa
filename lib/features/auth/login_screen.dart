@@ -31,6 +31,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   bool isLoading = false;
   String? errorMessage;
+  bool _showResendVerification = false;
 
   @override
   void dispose() {
@@ -45,6 +46,7 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() {
       isLoading = true;
       errorMessage = null;
+      _showResendVerification = false;
     });
 
     try {
@@ -53,6 +55,13 @@ class _LoginScreenState extends State<LoginScreen> {
         password: passwordController.text,
       );
       // AuthWrapper هو اللي هيوديك للـ Home تلقائيًا.
+    } on EmailVerificationRequiredException {
+      if (mounted) {
+        setState(() {
+          errorMessage = 'يجب تفعيل البريد الإلكتروني قبل تسجيل الدخول.';
+          _showResendVerification = true;
+        });
+      }
     } on FirebaseAuthException catch (e) {
       // ✅ التأكد من أن الشاشة لا تزال موجودة قبل تحديثها
       if (mounted) {
@@ -79,6 +88,35 @@ class _LoginScreenState extends State<LoginScreen> {
       if (mounted) {
         setState(() => isLoading = false);
       }
+    }
+  }
+
+  Future<void> _resendVerification() async {
+    if (emailController.text.trim().isEmpty || passwordController.text.isEmpty) {
+      setState(() => errorMessage = 'اكتب البريد وكلمة المرور أولًا.');
+      return;
+    }
+    setState(() => isLoading = true);
+    try {
+      await _authService.resendVerificationEmail(
+        email: emailController.text.trim(),
+        password: passwordController.text,
+      );
+      if (mounted) {
+        setState(() => _showResendVerification = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم إرسال رابط التفعيل إلى بريدك.')),
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) {
+        setState(() => errorMessage = e.code == 'wrong-password' ||
+                e.code == 'invalid-credential'
+            ? 'كلمة المرور غير صحيحة.'
+            : 'تعذر إرسال رابط التفعيل. حاول مرة أخرى.');
+      }
+    } finally {
+      if (mounted) setState(() => isLoading = false);
     }
   }
 
@@ -235,6 +273,11 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           ),
                         ),
+                        if (_showResendVerification)
+                          TextButton(
+                            onPressed: isLoading ? null : _resendVerification,
+                            child: const Text('إعادة إرسال رابط التفعيل'),
+                          ),
                         const SizedBox(height: 16),
                       ],
 

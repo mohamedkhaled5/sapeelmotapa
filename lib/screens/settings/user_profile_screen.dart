@@ -5,6 +5,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:seba/features/auth/auth_service.dart';
+import 'package:seba/features/assistant/app_session.dart';
+import 'package:flutter_image_compress/flutter_image_compress.dart';
 
 class UserProfileScreen extends StatefulWidget {
   const UserProfileScreen({super.key});
@@ -15,6 +17,20 @@ class UserProfileScreen extends StatefulWidget {
 
 class _UserProfileScreenState extends State<UserProfileScreen> {
   bool _isUploadingImage = false;
+
+  Future<void> _pickTeacherLogo() async {
+    final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 70);
+    if (picked == null) return;
+    setState(() => _isUploadingImage = true);
+    try {
+      final bytes = await FlutterImageCompress.compressWithFile(picked.path, minWidth: 400, minHeight: 400, quality: 65);
+      if (bytes == null) throw StateError('تعذر تجهيز الصورة');
+      await FirebaseFirestore.instance.collection('users').doc(AppSession.effectiveTeacherId).update({'teacherLogo': 'data:image/jpeg;base64,${base64Encode(bytes)}'});
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ شعار المدرس')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر حفظ الشعار: $e')));
+    } finally { if (mounted) setState(() => _isUploadingImage = false); }
+  }
 
   Future<void> _pickAndUploadImage() async {
     final picker = ImagePicker();
@@ -159,6 +175,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
                 const SizedBox(height: 30),
                 const Divider(),
+
+                ListTile(
+                  leading: const Icon(Icons.badge_outlined),
+                  title: const Text('شعار المدرس على بطاقات QR'),
+                  subtitle: const Text('اختر الشعار الذي يظهر على بطاقات الطلاب'),
+                  trailing: _isUploadingImage ? const CircularProgressIndicator() : const Icon(Icons.upload_rounded),
+                  onTap: _isUploadingImage ? null : _pickTeacherLogo,
+                ),
 
                 // باقي بيانات ومعلومات المدرس...
               ],

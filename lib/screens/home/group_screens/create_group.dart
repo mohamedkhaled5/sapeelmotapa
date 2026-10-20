@@ -4,7 +4,6 @@ import 'package:seba/features/auth/firestore_path.dart';
 import 'package:seba/model/group_model.dart';
 import 'package:seba/model/grade_model.dart';
 import 'package:seba/model/subject_model.dart';
-import 'package:seba/screens/settings/manage_subjects_grades_screen.dart';
 
 const List<String> _weekDays = [
   "السبت",
@@ -194,18 +193,35 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     required List<String> options,
     required String? currentValue,
     required ValueChanged<String> onSelected,
+    CollectionReference<Map<String, dynamic>>? addToCollection,
+    String? addHint,
   }) async {
-    await showModalBottomSheet(
+    final addController = TextEditingController();
+    final pickerOptions = List<String>.of(options);
+    var selectedOption = currentValue;
+    final collection = addToCollection;
+    await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Column(
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => AnimatedPadding(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.8,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
@@ -217,108 +233,93 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontFamily: 'cairo',
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    color: _kNavy,
+                Text(title, style: const TextStyle(fontFamily: 'cairo', fontWeight: FontWeight.bold, fontSize: 16, color: _kNavy)),
+                if (collection != null) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: addController,
+                          textAlign: TextAlign.right,
+                          decoration: InputDecoration(
+                            hintText: addHint,
+                            isDense: true,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.icon(
+                        onPressed: () async {
+                          final name = addController.text.trim();
+                          if (name.isEmpty) return;
+                          if (pickerOptions.any((item) => item.toLowerCase() == name.toLowerCase())) {
+                            _showSnack('هذا الاسم مضاف بالفعل');
+                            return;
+                          }
+                          try {
+                            final existing = await collection
+                                .where('name', isEqualTo: name)
+                                .limit(1)
+                                .get();
+                            if (existing.docs.isNotEmpty) {
+                              _showSnack('هذا الاسم مضاف بالفعل');
+                              return;
+                            }
+                            await collection.add({'name': name});
+                            if (!sheetContext.mounted) return;
+                            setSheetState(() {
+                              pickerOptions.insert(0, name);
+                              selectedOption = name;
+                            });
+                            onSelected(name);
+                            addController.clear();
+                            _showSnack('تمت إضافة "$name"');
+                          } catch (error) {
+                            _showSnack('تعذرت الإضافة: $error');
+                          }
+                        },
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('إضافة'),
+                      ),
+                    ],
                   ),
-                ),
+                ],
                 const SizedBox(height: 8),
                 Flexible(
-                  child: options.isEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              ElevatedButton.icon(
-                                onPressed: () {
-                                  Navigator.pop(context);
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) =>
-                                          const ManageSubjectsGradesScreen(),
-                                    ),
-                                  );
-                                },
-                                icon: const Icon(
-                                  Icons.add_rounded,
-                                  color: Colors.white,
-                                ),
-                                label: const Text(
-                                  "إضافة مادة أو صفوف جديدة",
-                                  style: TextStyle(
-                                    fontFamily: 'cairo',
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: _kPrimary,
-                                  foregroundColor: Colors.white,
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 12,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              const Text(
-                                "لا توجد خيارات مضافة بعد",
-                                style: TextStyle(
-                                  fontFamily: 'cairo',
-                                  color: _kHint,
-                                ),
-                              ),
-                            ],
-                          ),
+                  child: pickerOptions.isEmpty
+                      ? const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text('لا توجد خيارات مضافة بعد', style: TextStyle(fontFamily: 'cairo', color: _kHint)),
                         )
                       : ListView.separated(
                           shrinkWrap: true,
-                          itemCount: options.length,
-                          separatorBuilder: (_, _) =>
-                              const Divider(height: 1, color: _kCardBorder),
+                          itemCount: pickerOptions.length,
+                          separatorBuilder: (_, _) => const Divider(height: 1, color: _kCardBorder),
                           itemBuilder: (context, index) {
-                            final option = options[index];
-                            final isSelected = option == currentValue;
+                            final option = pickerOptions[index];
+                            final isSelected = option == selectedOption;
                             return ListTile(
-                              title: Text(
-                                option,
-                                style: TextStyle(
-                                  fontFamily: 'cairo',
-                                  fontWeight: isSelected
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
-                                  color: isSelected ? _kPrimary : _kNavy,
-                                ),
-                              ),
-                              trailing: isSelected
-                                  ? const Icon(
-                                      Icons.check_circle_rounded,
-                                      color: _kPrimary,
-                                    )
-                                  : null,
+                              title: Text(option, style: TextStyle(fontFamily: 'cairo', fontWeight: isSelected ? FontWeight.bold : FontWeight.normal, color: isSelected ? _kPrimary : _kNavy)),
+                              trailing: isSelected ? const Icon(Icons.check_circle_rounded, color: _kPrimary) : null,
                               onTap: () {
+                                selectedOption = option;
                                 onSelected(option);
-                                Navigator.pop(context);
+                                Navigator.pop(sheetContext);
                               },
                             );
                           },
                         ),
                 ),
               ],
+              ),
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
+    addController.dispose();
   }
 
   // ================== عنصر البطاقة العام لكل حقل ==================
@@ -519,6 +520,8 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                   options: subjects,
                   currentValue: selectedSubject,
                   onSelected: (v) => setState(() => selectedSubject = v),
+                  addToCollection: FirestorePaths.subjects,
+                  addHint: 'اسم المادة الجديدة',
                 ),
               );
             },
@@ -546,6 +549,8 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                   options: grades,
                   currentValue: selectedGrade,
                   onSelected: (v) => setState(() => selectedGrade = v),
+                  addToCollection: FirestorePaths.grades,
+                  addHint: 'اسم الصف الجديد',
                 ),
               );
             },

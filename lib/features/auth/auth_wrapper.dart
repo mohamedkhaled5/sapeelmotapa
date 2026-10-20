@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/assistant/assistant_status_screen.dart';
 import 'package:seba/features/auth/auth_service.dart';
+import 'package:seba/features/auth/email_verification_screen.dart';
 import 'package:seba/features/auth/login_screen.dart';
 import 'package:seba/features/notifications/push_notification_service.dart';
 import 'package:seba/features/subscription/presentation/guards/subscription_guard.dart';
@@ -39,6 +40,11 @@ class _AuthWrapperState extends State<AuthWrapper> {
         if (user == null) {
           AppSession.clear();
           return const LoginScreen();
+        }
+
+        if (user.providerData.any((provider) => provider.providerId == 'password') &&
+            !user.emailVerified) {
+          return const EmailVerificationScreen();
         }
 
         print('🔐 المستخدم مسجل دخول: uid=${user.uid}, email=${user.email}');

@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/auth/firestore_path.dart';
@@ -399,7 +400,7 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
       final groupName = group.name?.trim().isNotEmpty == true
           ? group.name!.trim()
           : 'المجموعة';
-      final groupLabel = [group.subject, group.grade, groupName]
+      final groupLabel = [group.subject, group.grade]
           .whereType<String>()
           .map((part) => part.trim())
           .where((part) => part.isNotEmpty)
@@ -407,16 +408,23 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
       final students = studentsSnapshot.docs
           .map(StudentModel.fromFirestore)
           .toList();
+      final teacherData = (await FirebaseFirestore.instance
+              .collection('users')
+              .doc(AppSession.effectiveTeacherId)
+              .get())
+          .data();
       final pdfBytes = await GroupQrPdfBuilder.build(
-        groupName: groupName,
-        groupLabel: groupLabel.isEmpty ? groupName : groupLabel,
+        groupLabel: groupLabel,
         students: students,
+        teacherLogo: teacherData?['teacherLogo'] as String? ??
+            teacherData?['photoUrl'] as String?,
       );
       if (!mounted) return;
 
       closeLoadingDialog();
       await Printing.layoutPdf(
         name: 'QR_$groupName.pdf',
+        format: PdfPageFormat.a4.landscape,
         onLayout: (_) async => pdfBytes,
       );
     } catch (error) {
