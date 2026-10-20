@@ -17,30 +17,36 @@ const _kDanger = Color(0xFFEF4444);
 const _kSuccess = Color(0xFF10B981);
 const _kWarning = Color(0xFFF59E0B);
 
+enum _RankingMode { attendanceAndRating, exams, combined }
+
 /// نموذج داخلي لتجميع وحساب إحصائيات كل طالب
 class StudentStats {
   final StudentModel student;
   final int presentCount;
   final int absentCount;
+  final double attendanceRatingTotal;
+  final int attendanceRatingCount;
   final double attendancePercentage;
+  final double attendanceScorePercentage;
   final double totalObtainedMarks;
   final double totalMaxMarks;
   final double examPercentage;
   final int examCount;
-  final double avgRating;
-  final double overallScore; // النتيجة العامة لترتيب الطالب
+  final double combinedScore;
 
   StudentStats({
     required this.student,
     required this.presentCount,
     required this.absentCount,
+    required this.attendanceRatingTotal,
+    required this.attendanceRatingCount,
     required this.attendancePercentage,
+    required this.attendanceScorePercentage,
     required this.totalObtainedMarks,
     required this.totalMaxMarks,
     required this.examPercentage,
     required this.examCount,
-    required this.avgRating,
-    required this.overallScore,
+    required this.combinedScore,
   });
 }
 
@@ -59,6 +65,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   bool _isLoading = true;
   List<StudentStats> _statsList = [];
   String _searchQuery = "";
+  _RankingMode _rankingMode = _RankingMode.attendanceAndRating;
 
   // إحصائيات عامة ملخصة
   int _totalStudents = 0;
@@ -105,8 +112,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         double obtainedMarks = 0;
         double maxMarks = 0;
         int examCount = 0;
-        double totalRating = 0;
-        int ratingCount = 0;
+        double attendanceRatingTotal = 0;
+        int attendanceRatingCount = 0;
 
         for (var doc in activitiesSnap.docs) {
           final act = ActivityModel.fromFirestore(doc);
@@ -123,6 +130,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             } else {
               absentCount++;
             }
+            if (act.studentRating != null && act.studentRating! > 0) {
+              attendanceRatingTotal += act.studentRating!;
+              attendanceRatingCount++;
+            }
           }
 
           // حساب درجات الاختبارات
@@ -137,11 +148,6 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             }
           }
 
-          // حساب التقييم
-          if (act.studentRating != null && act.studentRating! > 0) {
-            totalRating += act.studentRating!;
-            ratingCount++;
-          }
         }
 
         // الحسابات المئوية لكل طالب
@@ -150,22 +156,19 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             ? (presentCount / totalAttendance) * 100
             : 0.0;
         final examPct = maxMarks > 0 ? (obtainedMarks / maxMarks) * 100 : 0.0;
-        final avgRating = ratingCount > 0 ? (totalRating / ratingCount) : 0.0;
-
-        // معادلة الترتيب العام (60% درجات الاختبارات + 30% الحضور والغياب + 10% التقييم)
-        double overallScore = 0.0;
-        if (maxMarks > 0 && totalAttendance > 0) {
-          overallScore =
-              (examPct * 0.60) +
-              (attendancePct * 0.30) +
-              ((avgRating / 5.0) * 10.0);
-        } else if (maxMarks > 0) {
-          overallScore = (examPct * 0.85) + ((avgRating / 5.0) * 15.0);
-        } else if (totalAttendance > 0) {
-          overallScore = (attendancePct * 0.85) + ((avgRating / 5.0) * 15.0);
-        } else {
-          overallScore = (avgRating / 5.0) * 100.0;
-        }
+        // نقطة لكل حضور، وتضاف إليها تقييمات حصص الحضور (من 10).
+        final attendancePossiblePoints =
+            totalAttendance + (attendanceRatingCount * 10);
+        final attendanceScorePercentage = attendancePossiblePoints > 0
+            ? ((presentCount + attendanceRatingTotal) /
+                    attendancePossiblePoints) *
+                100
+            : 0.0;
+        final combinedScore = examCount > 0 && totalAttendance > 0
+            ? (examPct + attendanceScorePercentage) / 2
+            : examCount > 0
+            ? examPct
+            : attendanceScorePercentage;
 
         // تجميع الإحصائيات الشاملة
         globalPresent += presentCount;
@@ -179,18 +182,17 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             presentCount: presentCount,
             absentCount: absentCount,
             attendancePercentage: attendancePct,
+            attendanceScorePercentage: attendanceScorePercentage,
             totalObtainedMarks: obtainedMarks,
             totalMaxMarks: maxMarks,
             examPercentage: examPct,
             examCount: examCount,
-            avgRating: avgRating,
-            overallScore: overallScore,
+            attendanceRatingTotal: attendanceRatingTotal,
+            attendanceRatingCount: attendanceRatingCount,
+            combinedScore: combinedScore,
           ),
         );
       }
-
-      // 3. ترتيب الطلاب تنازلياً حسب التقييم العام Score
-      computedStats.sort((a, b) => b.overallScore.compareTo(a.overallScore));
 
       if (mounted) {
         setState(() {
@@ -217,7 +219,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filteredStats = _statsList.where((item) {
+    final filteredStats = _rankStats(_statsList).where((item) {
       final name = item.student.name ?? "";
       return name.contains(_searchQuery);
     }).toList();
@@ -258,6 +260,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   // 1. كارت الملخص العام للإحصائيات
                   _buildSummaryHeader(),
                   const SizedBox(height: 20),
+                  _buildRankingModeSelector(),
+                  const SizedBox(height: 14),
+                  _buildAttendanceHighlights(),
+                  const SizedBox(height: 20),
 
                   // 2. حقل البحث في ترتيب الطلاب
                   TextField(
@@ -296,11 +302,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   ),
                   const SizedBox(height: 18),
 
-                  const Row(
+                  Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        "ترتيب الطلاب (الأعلى أداءً)",
+                        "ترتيب الطلاب (${_rankingModeLabel})",
                         style: TextStyle(
                           fontFamily: 'cairo',
                           fontSize: 16,
@@ -336,6 +342,93 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 ],
               ),
             ),
+    );
+  }
+
+  String get _rankingModeLabel => switch (_rankingMode) {
+    _RankingMode.attendanceAndRating => 'الحضور والتقييم',
+    _RankingMode.exams => 'نسبة الامتحانات',
+    _RankingMode.combined => 'الحضور والامتحانات',
+  };
+
+  double _rankingScore(StudentStats stat) => switch (_rankingMode) {
+    _RankingMode.attendanceAndRating =>
+      stat.presentCount + stat.attendanceRatingTotal,
+    _RankingMode.exams => stat.examPercentage,
+    _RankingMode.combined => stat.combinedScore,
+  };
+
+  List<StudentStats> _rankStats(List<StudentStats> stats) {
+    final ranked = List<StudentStats>.of(stats);
+    ranked.sort((a, b) {
+      final byScore = _rankingScore(b).compareTo(_rankingScore(a));
+      if (byScore != 0) return byScore;
+      return b.attendancePercentage.compareTo(a.attendancePercentage);
+    });
+    return ranked;
+  }
+
+  Widget _buildRankingModeSelector() {
+    final modes = [
+      (_RankingMode.attendanceAndRating, 'الحضور + التقييم'),
+      (_RankingMode.exams, 'الامتحانات %'),
+      (_RankingMode.combined, 'الاثنان معًا'),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'طريقة ترتيب الطلاب',
+          textAlign: TextAlign.right,
+          style: TextStyle(
+            fontFamily: 'cairo',
+            fontSize: 15,
+            fontWeight: FontWeight.bold,
+            color: _kNavy,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          alignment: WrapAlignment.start,
+          children: [
+            for (final (mode, label) in modes)
+              ChoiceChip(
+                label: Text(label),
+                selected: _rankingMode == mode,
+                onSelected: (_) => setState(() => _rankingMode = mode),
+                selectedColor: _kPrimaryLight,
+                labelStyle: TextStyle(
+                  fontFamily: 'cairo',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: _rankingMode == mode ? _kPrimary : _kNavyLight,
+                ),
+                side: BorderSide(
+                  color: _rankingMode == mode ? _kPrimary : _kCardBorder,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          switch (_rankingMode) {
+            _RankingMode.attendanceAndRating =>
+              'نقطة لكل حضور، مضافًا إليها تقييم كل حصة من 10.',
+            _RankingMode.exams => 'الترتيب حسب متوسط نسبة درجات الامتحانات.',
+            _RankingMode.combined =>
+              'موازنة متساوية بين الحضور والتقييم ونسبة الامتحانات.',
+          },
+          textAlign: TextAlign.right,
+          style: const TextStyle(
+            fontFamily: 'cairo',
+            fontSize: 11,
+            color: _kHint,
+          ),
+        ),
+      ],
     );
   }
 
@@ -418,6 +511,179 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     );
   }
 
+  Widget _buildAttendanceHighlights() {
+    final attendanceRank = _statsList
+        .where((stat) => stat.presentCount + stat.absentCount > 0)
+        .toList()
+      ..sort((a, b) {
+        final byRate = b.attendancePercentage.compareTo(
+          a.attendancePercentage,
+        );
+        return byRate != 0 ? byRate : b.presentCount.compareTo(a.presentCount);
+      });
+
+    final absenceRank = _statsList
+        .where((stat) => stat.absentCount > 0)
+        .toList()
+      ..sort((a, b) {
+        final byCount = b.absentCount.compareTo(a.absentCount);
+        if (byCount != 0) return byCount;
+        final aRate = a.absentCount / (a.presentCount + a.absentCount);
+        final bRate = b.absentCount / (b.presentCount + b.absentCount);
+        return bRate.compareTo(aRate);
+      });
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'ملخص الحضور والغياب',
+          textAlign: TextAlign.right,
+          style: TextStyle(
+            fontFamily: 'cairo',
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: _kNavy,
+          ),
+        ),
+        const SizedBox(height: 12),
+        _buildAttendanceHighlightCard(
+          title: 'الأكثر حضورًا',
+          icon: Icons.emoji_events_rounded,
+          color: _kSuccess,
+          students: attendanceRank.take(3).toList(),
+          isAbsence: false,
+        ),
+        const SizedBox(height: 12),
+        _buildAttendanceHighlightCard(
+          title: 'الأكثر غيابًا',
+          icon: Icons.event_busy_rounded,
+          color: _kDanger,
+          students: absenceRank.take(3).toList(),
+          isAbsence: true,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAttendanceHighlightCard({
+    required String title,
+    required IconData icon,
+    required Color color,
+    required List<StudentStats> students,
+    required bool isAbsence,
+  }) {
+    final rows = <Widget>[];
+    for (var index = 0; index < students.length; index++) {
+      final stat = students[index];
+      final total = stat.presentCount + stat.absentCount;
+      final rate = isAbsence
+          ? (stat.absentCount / total) * 100
+          : stat.attendancePercentage;
+      final countLabel = isAbsence
+          ? 'غاب ${stat.absentCount}'
+          : 'حضر ${stat.presentCount}';
+      if (index > 0) rows.add(const Divider(height: 1, color: _kCardBorder));
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 13,
+                backgroundColor: color.withValues(alpha: 0.1),
+                child: Text(
+                  '${index + 1}',
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  stat.student.name ?? 'بدون اسم',
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'cairo',
+                    fontWeight: FontWeight.w600,
+                    color: _kNavy,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '$countLabel · ${rate.toStringAsFixed(0)}%',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'cairo',
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _kCardBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.025),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: color, size: 21),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: TextStyle(
+                  fontFamily: 'cairo',
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                  fontSize: 14,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (students.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                isAbsence
+                    ? 'لا توجد حالات غياب مسجلة'
+                    : 'لا توجد بيانات حضور مسجلة بعد',
+                textAlign: TextAlign.right,
+                style: const TextStyle(fontFamily: 'cairo', color: _kHint),
+              ),
+            )
+          else
+            ...rows,
+        ],
+      ),
+    );
+  }
+
   Widget _buildHeaderStatBox({
     required String title,
     required String value,
@@ -459,6 +725,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
   // بطاقة عرض ترتيب الطالب وتفاصيل أداءه
   Widget _buildLeaderboardCard(StudentStats stat, int rank) {
+    final rankScore = _rankingScore(stat);
+    final rankScoreLabel = _rankingMode == _RankingMode.attendanceAndRating
+        ? '${rankScore.toStringAsFixed(1)} نقطة'
+        : '${rankScore.toStringAsFixed(1)}%';
     Widget rankBadge;
 
     if (rank == 1) {
@@ -580,7 +850,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            "${stat.overallScore.toStringAsFixed(1)}%",
+                            rankScoreLabel,
                             style: const TextStyle(
                               fontFamily: 'cairo',
                               fontSize: 13,
