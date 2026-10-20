@@ -196,10 +196,6 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     CollectionReference<Map<String, dynamic>>? addToCollection,
     String? addHint,
   }) async {
-    final addController = TextEditingController();
-    final pickerOptions = List<String>.of(options);
-    var selectedOption = currentValue;
-    final collection = addToCollection;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -208,118 +204,16 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, setSheetState) => AnimatedPadding(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
-          ),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.8,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-              child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: _kCardBorder,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(title, style: const TextStyle(fontFamily: 'cairo', fontWeight: FontWeight.bold, fontSize: 16, color: _kNavy)),
-                if (collection != null) ...[
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: addController,
-                          textAlign: TextAlign.right,
-                          decoration: InputDecoration(
-                            hintText: addHint,
-                            isDense: true,
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton.icon(
-                        onPressed: () async {
-                          final name = addController.text.trim();
-                          if (name.isEmpty) return;
-                          if (pickerOptions.any((item) => item.toLowerCase() == name.toLowerCase())) {
-                            _showSnack('هذا الاسم مضاف بالفعل');
-                            return;
-                          }
-                          try {
-                            final existing = await collection
-                                .where('name', isEqualTo: name)
-                                .limit(1)
-                                .get();
-                            if (existing.docs.isNotEmpty) {
-                              _showSnack('هذا الاسم مضاف بالفعل');
-                              return;
-                            }
-                            await collection.add({'name': name});
-                            if (!sheetContext.mounted) return;
-                            setSheetState(() {
-                              pickerOptions.insert(0, name);
-                              selectedOption = name;
-                            });
-                            onSelected(name);
-                            addController.clear();
-                            _showSnack('تمت إضافة "$name"');
-                          } catch (error) {
-                            _showSnack('تعذرت الإضافة: $error');
-                          }
-                        },
-                        icon: const Icon(Icons.add_rounded),
-                        label: const Text('إضافة'),
-                      ),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 8),
-                Flexible(
-                  child: pickerOptions.isEmpty
-                      ? const Padding(
-                          padding: EdgeInsets.all(24),
-                          child: Text('لا توجد خيارات مضافة بعد', style: TextStyle(fontFamily: 'cairo', color: _kHint)),
-                        )
-                      : ListView.separated(
-                          shrinkWrap: true,
-                          itemCount: pickerOptions.length,
-                          separatorBuilder: (_, _) => const Divider(height: 1, color: _kCardBorder),
-                          itemBuilder: (context, index) {
-                            final option = pickerOptions[index];
-                            final isSelected = option == selectedOption;
-                            return ListTile(
-                              title: Text(option, style: TextStyle(fontFamily: 'cairo', fontWeight: isSelected ? FontWeight.bold : FontWeight.normal, color: isSelected ? _kPrimary : _kNavy)),
-                              trailing: isSelected ? const Icon(Icons.check_circle_rounded, color: _kPrimary) : null,
-                              onTap: () {
-                                selectedOption = option;
-                                onSelected(option);
-                                Navigator.pop(sheetContext);
-                              },
-                            );
-                          },
-                        ),
-                ),
-              ],
-              ),
-            ),
-          ),
-        ),
+      builder: (_) => _GroupOptionPickerSheet(
+        title: title,
+        options: options,
+        selectedValue: currentValue,
+        onSelected: onSelected,
+        collection: addToCollection,
+        addHint: addHint,
+        onMessage: _showSnack,
       ),
     );
-    addController.dispose();
   }
 
   // ================== عنصر البطاقة العام لكل حقل ==================
@@ -713,6 +607,220 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _GroupOptionPickerSheet extends StatefulWidget {
+  const _GroupOptionPickerSheet({
+    required this.title,
+    required this.options,
+    required this.selectedValue,
+    required this.onSelected,
+    required this.onMessage,
+    this.collection,
+    this.addHint,
+  });
+
+  final String title;
+  final List<String> options;
+  final String? selectedValue;
+  final ValueChanged<String> onSelected;
+  final CollectionReference<Map<String, dynamic>>? collection;
+  final String? addHint;
+  final ValueChanged<String> onMessage;
+
+  @override
+  State<_GroupOptionPickerSheet> createState() =>
+      _GroupOptionPickerSheetState();
+}
+
+class _GroupOptionPickerSheetState extends State<_GroupOptionPickerSheet> {
+  late final TextEditingController _controller;
+  late final List<String> _options;
+  late String? _selectedValue;
+  bool _isAdding = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController();
+    _options = List<String>.of(widget.options);
+    _selectedValue = widget.selectedValue;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _addOption() async {
+    final collection = widget.collection;
+    final name = _controller.text.trim();
+    if (collection == null || name.isEmpty || _isAdding) return;
+    if (_options.any((item) => item.toLowerCase() == name.toLowerCase())) {
+      widget.onMessage('هذا الاسم مضاف بالفعل');
+      return;
+    }
+
+    setState(() => _isAdding = true);
+    try {
+      final existing = await collection
+          .where('name', isEqualTo: name)
+          .limit(1)
+          .get();
+      if (existing.docs.isNotEmpty) {
+        widget.onMessage('هذا الاسم مضاف بالفعل');
+        return;
+      }
+      await collection.add({'name': name});
+      if (!mounted) return;
+      setState(() {
+        _options.insert(0, name);
+        _selectedValue = name;
+      });
+      widget.onSelected(name);
+      _controller.clear();
+      widget.onMessage('تمت إضافة "$name"');
+    } catch (error) {
+      widget.onMessage('تعذرت الإضافة: $error');
+    } finally {
+      if (mounted) setState(() => _isAdding = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final availableHeight = (screenHeight - keyboardInset)
+        .clamp(0.0, screenHeight)
+        .toDouble();
+    final optionsHeight = (availableHeight * 0.35)
+        .clamp(80.0, 220.0)
+        .toDouble();
+
+    return SafeArea(
+      top: false,
+      child: AnimatedPadding(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        padding: EdgeInsets.only(bottom: keyboardInset),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: availableHeight * 0.85),
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: _kCardBorder,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    widget.title,
+                    style: const TextStyle(
+                      fontFamily: 'cairo',
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                      color: _kNavy,
+                    ),
+                  ),
+                  if (widget.collection != null) ...[
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _controller,
+                            textAlign: TextAlign.right,
+                            decoration: InputDecoration(
+                              hintText: widget.addHint,
+                              isDense: true,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            onSubmitted: (_) => _addOption(),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.icon(
+                          onPressed: _isAdding ? null : _addOption,
+                          icon: _isAdding
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.add_rounded),
+                          label: const Text('إضافة'),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: optionsHeight,
+                    child: _options.isEmpty
+                        ? const Center(
+                            child: Text(
+                              'لا توجد خيارات مضافة بعد',
+                              style: TextStyle(
+                                fontFamily: 'cairo',
+                                color: _kHint,
+                              ),
+                            ),
+                          )
+                        : ListView.separated(
+                            itemCount: _options.length,
+                            separatorBuilder: (_, _) => const Divider(
+                              height: 1,
+                              color: _kCardBorder,
+                            ),
+                            itemBuilder: (context, index) {
+                              final option = _options[index];
+                              final isSelected = option == _selectedValue;
+                              return ListTile(
+                                title: Text(
+                                  option,
+                                  style: TextStyle(
+                                    fontFamily: 'cairo',
+                                    fontWeight: isSelected
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                    color: isSelected ? _kPrimary : _kNavy,
+                                  ),
+                                ),
+                                trailing: isSelected
+                                    ? const Icon(
+                                        Icons.check_circle_rounded,
+                                        color: _kPrimary,
+                                      )
+                                    : null,
+                                onTap: () {
+                                  widget.onSelected(option);
+                                  Navigator.pop(context);
+                                },
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
