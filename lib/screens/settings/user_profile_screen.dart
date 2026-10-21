@@ -20,6 +20,7 @@ class UserProfileScreen extends StatefulWidget {
 
 class _UserProfileScreenState extends State<UserProfileScreen> {
   bool _isUploadingImage = false;
+  bool _isSavingName = false;
   Uint8List? _teacherLogoBytes;
 
   @override
@@ -82,6 +83,86 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           _isUploadingImage = false; // إخفاء المؤشر
         });
       }
+    }
+  }
+
+  Future<void> _editTeacherName(String currentName) async {
+    var editedName = currentName;
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تعديل اسم المدرس'),
+        content: TextFormField(
+          autofocus: true,
+          initialValue: currentName,
+          textAlign: TextAlign.right,
+          decoration: const InputDecoration(
+            labelText: 'اسم المدرس',
+            border: OutlineInputBorder(),
+          ),
+          onChanged: (value) => editedName = value,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, editedName.trim()),
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted ||
+        newName == null ||
+        newName.isEmpty ||
+        newName == currentName) {
+      return;
+    }
+
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+    if (userId == null) return;
+
+    setState(() => _isSavingName = true);
+    var profileNameSaved = false;
+    try {
+      final firestore = FirebaseFirestore.instance;
+      await firestore.collection('users').doc(userId).update({'name': newName});
+      profileNameSaved = true;
+
+      // Parent cards read the teacher name cached on each linked student.
+      final students = await firestore
+          .collection('users')
+          .doc(userId)
+          .collection('students')
+          .get();
+      for (var start = 0; start < students.docs.length; start += 400) {
+        final batch = firestore.batch();
+        final remaining = students.docs.length - start;
+        final end = start + (remaining < 400 ? remaining : 400);
+        for (final student in students.docs.sublist(start, end)) {
+          batch.update(student.reference, {'teacherName': newName});
+        }
+        await batch.commit();
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم تحديث اسم المدرس')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        final message = profileNameSaved
+            ? 'تم حفظ الاسم، لكن تعذر تحديثه في بعض بطاقات الطلاب.'
+            : 'تعذر تحديث الاسم: $error';
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } finally {
+      if (mounted) setState(() => _isSavingName = false);
     }
   }
 
@@ -176,12 +257,37 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 ),
 
                 const SizedBox(height: 20),
-                Text(
-                  name,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        name,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    if (userData['role'] == 'teacher')
+                      _isSavingName
+                          ? const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            )
+                          : IconButton(
+                              tooltip: 'تعديل اسم المدرس',
+                              onPressed: () => _editTeacherName(name),
+                              icon: const Icon(Icons.edit_outlined),
+                            ),
+                  ],
                 ),
                 const SizedBox(height: 5),
                 Text(
