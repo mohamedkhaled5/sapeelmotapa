@@ -79,8 +79,6 @@ class _GroupRecordsList extends StatelessWidget {
         .collection('students')
         .doc(studentId)
         .collection('activities')
-        .where('groupId', isEqualTo: group.id)
-        .orderBy('date', descending: true)
         .snapshots();
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -88,13 +86,23 @@ class _GroupRecordsList extends StatelessWidget {
       builder: (context, snapshot) {
         if (snapshot.hasError) return const Center(child: Text('تعذر تحميل السجلات', style: TextStyle(fontFamily: 'cairo')));
         if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator(color: _kPrimary));
-        final records = snapshot.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[];
+        final records = (snapshot.data?.docs ??
+                const <QueryDocumentSnapshot<Map<String, dynamic>>>[])
+            .map(ActivityModel.fromFirestore)
+            // Legacy records may not have groupId. Keep those visible because
+            // the old document does not contain enough data to assign a group.
+            .where((activity) =>
+                activity.groupId == null ||
+                activity.groupId!.isEmpty ||
+                activity.groupId == group.id)
+            .toList()
+          ..sort((a, b) => (b.date ?? '').compareTo(a.date ?? ''));
         if (records.isEmpty) return const Center(child: Text('لا توجد سجلات لهذه المجموعة بعد', style: TextStyle(fontFamily: 'cairo', color: _kHint)));
         return ListView.separated(
           padding: const EdgeInsets.all(16),
           itemCount: records.length,
           separatorBuilder: (_, index) => const SizedBox(height: 10),
-          itemBuilder: (context, index) => _ActivityCard(activity: ActivityModel.fromFirestore(records[index])),
+          itemBuilder: (context, index) => _ActivityCard(activity: records[index]),
         );
       },
     );
