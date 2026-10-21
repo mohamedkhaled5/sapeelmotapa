@@ -38,7 +38,9 @@ class _EditAttendanceStateState extends State<EditAttendanceState> {
   late DateTime date;
   bool editDate = false;
   bool isLoading = false;
-  late TextEditingController noteController;
+  late TextEditingController privateNoteController;
+  late TextEditingController parentNoteController;
+  bool _showParentNote = false;
   double studentRating = 0.0;
 
   // ✅ حفظ القيم الأصلية للمقارنة
@@ -48,7 +50,13 @@ class _EditAttendanceStateState extends State<EditAttendanceState> {
   @override
   void initState() {
     super.initState();
-    noteController = TextEditingController(text: widget.activity.note ?? '');
+    privateNoteController = TextEditingController(
+      text: widget.activity.privateNote ?? widget.activity.note ?? '',
+    );
+    parentNoteController = TextEditingController(
+      text: widget.activity.parentNote ?? '',
+    );
+    _showParentNote = widget.activity.isParentNoteVisible ?? false;
     date = DateTime.parse(widget.activity.date ?? DateTime.now().toString());
     isPresent = widget.activity.attendancePresent ?? true;
     studentRating = (widget.activity.studentRating ?? 0.0).toDouble();
@@ -60,7 +68,8 @@ class _EditAttendanceStateState extends State<EditAttendanceState> {
 
   @override
   void dispose() {
-    noteController.dispose();
+    privateNoteController.dispose();
+    parentNoteController.dispose();
     super.dispose();
   }
 
@@ -83,11 +92,23 @@ class _EditAttendanceStateState extends State<EditAttendanceState> {
     setState(() => isLoading = true);
 
     try {
+      final privateNote = privateNoteController.text.trim().isEmpty
+          ? null
+          : privateNoteController.text.trim();
+      final enteredParentNote = _showParentNote
+          ? parentNoteController.text.trim()
+          : null;
+      final parentNote = enteredParentNote?.isEmpty == true
+          ? null
+          : enteredParentNote;
       // ✅ 1. تحديث النشاط في Firestore
       await FirestorePaths.studentActivities(studentId).doc(activityId).update({
         "date": date.toIso8601String(),
         "attendancePresent": isPresent ?? true,
-        "note": noteController.text.trim(),
+        "note": null,
+        "privateNote": privateNote,
+        "parentNote": parentNote,
+        "isParentNoteVisible": _showParentNote && parentNote != null,
         "studentRating": studentRating,
       });
 
@@ -100,7 +121,10 @@ class _EditAttendanceStateState extends State<EditAttendanceState> {
         date: date.toIso8601String(),
         groupId: widget.activity.groupId,
         attendancePresent: isPresent,
-        note: noteController.text.trim(),
+        note: null,
+        privateNote: privateNote,
+        parentNote: parentNote,
+        isParentNoteVisible: _showParentNote && parentNote != null,
         studentRating: studentRating,
       );
 
@@ -356,10 +380,10 @@ class _EditAttendanceStateState extends State<EditAttendanceState> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ================== ملاحظات ==================
+            // ================== الملاحظات ==================
             _cardShell(
               child: TextField(
-                controller: noteController,
+                controller: privateNoteController,
                 textAlign: TextAlign.right,
                 style: const TextStyle(
                   fontFamily: 'cairo',
@@ -367,7 +391,7 @@ class _EditAttendanceStateState extends State<EditAttendanceState> {
                   color: _kNavy,
                 ),
                 decoration: InputDecoration(
-                  hintText: "إضافة ملاحظات حول الحضور...",
+                  hintText: "ملاحظات خاصة (لن تظهر لولي الأمر)",
                   hintStyle: const TextStyle(
                     fontFamily: 'cairo',
                     fontSize: 13.5,
@@ -385,6 +409,49 @@ class _EditAttendanceStateState extends State<EditAttendanceState> {
                 maxLines: 2,
               ),
             ),
+            _cardShell(
+              child: Row(
+                children: [
+                  Switch.adaptive(
+                    value: _showParentNote,
+                    activeColor: _kPrimary,
+                    onChanged: (value) =>
+                        setState(() => _showParentNote = value),
+                  ),
+                  const Expanded(
+                    child: Text(
+                      'إظهار ملاحظات لولي الأمر',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontFamily: 'cairo', color: _kNavy),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (_showParentNote)
+              _cardShell(
+                child: TextField(
+                  controller: parentNoteController,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontFamily: 'cairo',
+                    fontSize: 14,
+                    color: _kNavy,
+                  ),
+                  decoration: const InputDecoration(
+                    hintText: 'ملاحظات لولي الأمر',
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    prefixIcon: Icon(
+                      Icons.edit_note_rounded,
+                      color: _kPrimary,
+                      size: 24,
+                    ),
+                  ),
+                  maxLines: 2,
+                ),
+              ),
 
             // ================== تقييم الطالب ==================
             Column(

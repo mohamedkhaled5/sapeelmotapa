@@ -34,18 +34,34 @@ class _EditExamScreenState extends State<EditExamScreen> {
   final examNameController = TextEditingController();
   final currentDegreeController = TextEditingController();
   final maxDegreeController = TextEditingController();
+  final privateNoteController = TextEditingController();
+  final parentNoteController = TextEditingController();
+  bool _showParentNote = false;
   bool useCustomDate = false;
 
   bool? isPresent;
   late DateTime date;
 
   Future<void> updateExam(String id) async {
+    final privateNote = privateNoteController.text.trim().isEmpty
+        ? null
+        : privateNoteController.text.trim();
+    final enteredParentNote = _showParentNote
+        ? parentNoteController.text.trim()
+        : null;
+    final parentNote = enteredParentNote?.isEmpty == true
+        ? null
+        : enteredParentNote;
     await FirestorePaths.studentActivities(widget.student.id!).doc(id).update({
       "date": date.toIso8601String(),
       "examName": examNameController.text.trim(),
       "examStatus": isPresent! ? "حاضر" : "غائب",
       "currentDegree": currentDegreeController.text,
       "maxDegree": maxDegreeController.text,
+      "note": null,
+      "privateNote": privateNote,
+      "parentNote": parentNote,
+      "isParentNoteVisible": _showParentNote && parentNote != null,
     });
   }
 
@@ -68,6 +84,10 @@ class _EditExamScreenState extends State<EditExamScreen> {
     examNameController.text = widget.activity.examName ?? "";
     currentDegreeController.text = widget.activity.currentDegree ?? "";
     maxDegreeController.text = widget.activity.maxDegree ?? "";
+    privateNoteController.text =
+        widget.activity.privateNote ?? widget.activity.note ?? '';
+    parentNoteController.text = widget.activity.parentNote ?? '';
+    _showParentNote = widget.activity.isParentNoteVisible ?? false;
   }
 
   @override
@@ -75,6 +95,8 @@ class _EditExamScreenState extends State<EditExamScreen> {
     examNameController.dispose();
     currentDegreeController.dispose();
     maxDegreeController.dispose();
+    privateNoteController.dispose();
+    parentNoteController.dispose();
     super.dispose();
   }
 
@@ -367,6 +389,9 @@ class _EditExamScreenState extends State<EditExamScreen> {
               ],
             ),
 
+            const SizedBox(height: 12),
+            _buildNotesFields(),
+
             const SizedBox(height: 36),
             SizedBox(
               width: double.infinity,
@@ -420,4 +445,83 @@ class _EditExamScreenState extends State<EditExamScreen> {
       ),
     );
   }
+
+  Widget _buildNotesFields() => Column(
+    children: [
+      _fieldCard(
+        icon: Icons.edit_note_rounded,
+        label: 'ملاحظات خاصة',
+        customChild: _labeledNoteField(
+          label: 'ملاحظات خاصة (لن تظهر لولي الأمر)',
+          controller: privateNoteController,
+        ),
+      ),
+      _fieldCard(
+        icon: Icons.visibility_outlined,
+        label: 'إظهار ملاحظات لولي الأمر',
+        customChild: Row(
+          children: [
+            Switch.adaptive(
+              value: _showParentNote,
+              activeColor: _kPrimary,
+              onChanged: (value) => setState(() => _showParentNote = value),
+            ),
+            const Expanded(
+              child: Text(
+                'إظهار ملاحظات لولي الأمر',
+                textAlign: TextAlign.right,
+                style: TextStyle(fontFamily: 'cairo', color: _kNavy),
+              ),
+            ),
+          ],
+        ),
+      ),
+      if (_showParentNote)
+        _fieldCard(
+          icon: Icons.edit_note_rounded,
+          label: 'ملاحظات لولي الأمر',
+          customChild: _labeledNoteField(
+            label: 'ملاحظات لولي الأمر',
+            controller: parentNoteController,
+          ),
+        ),
+    ],
+  );
+
+  Widget _labeledNoteField({
+    required String label,
+    required TextEditingController controller,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [
+      Text(
+        label,
+        textAlign: TextAlign.right,
+        style: const TextStyle(
+          fontFamily: 'cairo',
+          fontWeight: FontWeight.bold,
+          fontSize: 14.5,
+          color: _kNavy,
+        ),
+      ),
+      const SizedBox(height: 4),
+      TextField(
+        controller: controller,
+        textAlign: TextAlign.right,
+        maxLines: 2,
+        style: const TextStyle(
+          fontFamily: 'cairo',
+          fontSize: 13,
+          color: _kNavyLight,
+        ),
+        decoration: const InputDecoration(
+          isDense: true,
+          contentPadding: EdgeInsets.zero,
+          border: InputBorder.none,
+          hintText: 'اكتب الملاحظة هنا',
+          hintStyle: TextStyle(fontFamily: 'cairo', color: _kHint),
+        ),
+      ),
+    ],
+  );
 }

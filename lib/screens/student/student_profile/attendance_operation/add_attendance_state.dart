@@ -36,7 +36,9 @@ class AddAttendanceState extends StatefulWidget {
 
 // ================== ✅ State (التعريف الصحيح) ==================
 class _AddAttendanceStateState extends State<AddAttendanceState> {
-  final TextEditingController noteController = TextEditingController();
+  final TextEditingController privateNoteController = TextEditingController();
+  final TextEditingController parentNoteController = TextEditingController();
+  bool _showParentNote = false;
   bool useCustomDate = false;
   late DateTime date;
   bool? isPresent = false;
@@ -51,7 +53,8 @@ class _AddAttendanceStateState extends State<AddAttendanceState> {
 
   @override
   void dispose() {
-    noteController.dispose();
+    privateNoteController.dispose();
+    parentNoteController.dispose();
     super.dispose();
   }
 
@@ -73,12 +76,21 @@ class _AddAttendanceStateState extends State<AddAttendanceState> {
 
     try {
       // ✅ 1. إنشاء نموذج النشاط
+      final privateNote = privateNoteController.text.trim().isEmpty
+          ? null
+          : privateNoteController.text.trim();
+      final parentNote = _showParentNote
+          ? parentNoteController.text.trim()
+          : null;
       final activity = ActivityModel(
         type: "attendance",
         date: date.toIso8601String(),
         groupId: widget.groupId,
         attendancePresent: isPresent == true,
-        note: noteController.text,
+        note: null,
+        privateNote: privateNote,
+        parentNote: parentNote?.isEmpty == true ? null : parentNote,
+        isParentNoteVisible: _showParentNote && parentNote?.isNotEmpty == true,
         studentRating: studentRating,
       );
 
@@ -284,10 +296,10 @@ class _AddAttendanceStateState extends State<AddAttendanceState> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ================== ملاحظات ==================
+            // ================== الملاحظات ==================
             _cardShell(
               child: TextField(
-                controller: noteController,
+                controller: privateNoteController,
                 textAlign: TextAlign.right,
                 style: const TextStyle(
                   fontFamily: 'cairo',
@@ -295,7 +307,7 @@ class _AddAttendanceStateState extends State<AddAttendanceState> {
                   color: _kNavy,
                 ),
                 decoration: InputDecoration(
-                  hintText: "إضافة ملاحظات حول الحضور...",
+                  hintText: "ملاحظات خاصة (لن تظهر لولي الأمر)",
                   hintStyle: const TextStyle(
                     fontFamily: 'cairo',
                     fontSize: 13.5,
@@ -313,6 +325,49 @@ class _AddAttendanceStateState extends State<AddAttendanceState> {
                 maxLines: 2,
               ),
             ),
+            _cardShell(
+              child: Row(
+                children: [
+                  Switch.adaptive(
+                    value: _showParentNote,
+                    activeColor: _kPrimary,
+                    onChanged: (value) =>
+                        setState(() => _showParentNote = value),
+                  ),
+                  const Expanded(
+                    child: Text(
+                      'إظهار ملاحظات لولي الأمر',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontFamily: 'cairo', color: _kNavy),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (_showParentNote)
+              _cardShell(
+                child: TextField(
+                  controller: parentNoteController,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontFamily: 'cairo',
+                    fontSize: 14,
+                    color: _kNavy,
+                  ),
+                  decoration: const InputDecoration(
+                    hintText: 'ملاحظات لولي الأمر',
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    prefixIcon: Icon(
+                      Icons.edit_note_rounded,
+                      color: _kPrimary,
+                      size: 24,
+                    ),
+                  ),
+                  maxLines: 2,
+                ),
+              ),
 
             // ================== تقييم الطالب ==================
             Column(

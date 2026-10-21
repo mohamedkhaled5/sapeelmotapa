@@ -24,6 +24,15 @@ class ActivityModel {
 
   String? note;
 
+  /// Private teacher note. For old records this falls back to [note].
+  String? privateNote;
+
+  /// Note intended for parents; only show it when [isParentNoteVisible] is true.
+  String? parentNote;
+
+  /// Whether [parentNote] is visible to the parent. Missing values mean false.
+  bool? isParentNoteVisible;
+
   /// تقييم الطالب
   double? studentRating;
 
@@ -38,11 +47,14 @@ class ActivityModel {
     this.currentDegree,
     this.maxDegree,
     this.note,
+    this.privateNote,
+    this.parentNote,
+    this.isParentNoteVisible,
     required this.studentRating,
   });
 
   Map<String, dynamic> toMap() {
-    return {
+    final data = <String, dynamic>{
       "type": type,
       "date": date,
       "groupId": groupId,
@@ -54,6 +66,12 @@ class ActivityModel {
       "note": note,
       "studentRating": studentRating,
     };
+    if (privateNote != null) data['privateNote'] = privateNote;
+    if (parentNote != null) data['parentNote'] = parentNote;
+    if (isParentNoteVisible != null) {
+      data['isParentNoteVisible'] = isParentNoteVisible;
+    }
+    return data;
   }
 
   factory ActivityModel.fromFirestore(DocumentSnapshot doc) {
@@ -70,6 +88,9 @@ class ActivityModel {
       currentDegree: json["currentDegree"],
       maxDegree: json["maxDegree"],
       note: json["note"],
+      privateNote: json['privateNote'] as String? ?? json['note'] as String?,
+      parentNote: json['parentNote'] as String?,
+      isParentNoteVisible: json['isParentNoteVisible'] as bool? ?? false,
       studentRating: json["studentRating"],
     );
   }

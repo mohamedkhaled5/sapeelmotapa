@@ -732,11 +732,27 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
                           ),
                         ],
                       ),
-                      if (activity.note != null &&
-                          activity.note!.trim().isNotEmpty) ...[
+                      if ((activity.privateNote ?? activity.note) != null &&
+                          (activity.privateNote ?? activity.note)!
+                              .trim()
+                              .isNotEmpty) ...[
                         const SizedBox(height: 4),
                         Text(
-                          activity.note!,
+                          activity.privateNote ?? activity.note!,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            fontFamily: 'cairo',
+                            fontSize: 12.5,
+                            color: _kNavyLight,
+                          ),
+                        ),
+                      ],
+                      if ((activity.isParentNoteVisible ?? false) &&
+                          activity.parentNote != null &&
+                          activity.parentNote!.trim().isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'ملاحظات لولي الأمر: ${activity.parentNote}',
                           textAlign: TextAlign.right,
                           style: const TextStyle(
                             fontFamily: 'cairo',

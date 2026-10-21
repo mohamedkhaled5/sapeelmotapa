@@ -29,7 +29,7 @@ class ReportDataService {
                 (a) => AttendanceRecord(
                   date: DateTime.tryParse(a.date ?? '') ?? DateTime.now(),
                   isPresent: a.attendancePresent ?? false,
-                  note: a.note, // 👈 تم إضافة ربط الملاحظة
+                  note: a.privateNote ?? a.note, // تقارير المدرس تعرض الملاحظات الخاصة.
                   studentRating: a.studentRating
                       ?.toDouble(), // 👈 تم إضافة ربط التقييم
                 ),

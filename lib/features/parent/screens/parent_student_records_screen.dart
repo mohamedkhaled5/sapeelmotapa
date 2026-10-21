@@ -135,9 +135,11 @@ class _ActivityCard extends StatelessWidget {
           Text(dateLabel, style: const TextStyle(fontFamily: 'cairo', color: _kHint, fontSize: 13)),
           const SizedBox(height: 4),
           Text(status, style: TextStyle(fontFamily: 'cairo', color: isExam ? _kPrimary : activity.attendancePresent == true ? _kSuccess : Colors.redAccent, fontWeight: FontWeight.bold)),
-          if (activity.note != null && activity.note!.trim().isNotEmpty) ...[
+          if ((activity.isParentNoteVisible ?? false) &&
+              activity.parentNote != null &&
+              activity.parentNote!.trim().isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text('ملاحظة: ${activity.note}', style: const TextStyle(fontFamily: 'cairo', color: _kNavy)),
+            Text('ملاحظة: ${activity.parentNote}', style: const TextStyle(fontFamily: 'cairo', color: _kNavy)),
           ],
           if ((activity.studentRating ?? 0) > 0) ...[
             const SizedBox(height: 6),

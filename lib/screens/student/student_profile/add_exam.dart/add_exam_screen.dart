@@ -42,6 +42,9 @@ class _AddExamScreenState extends State<AddExamScreen> {
   final currentDegreeController = TextEditingController();
   final maxDegreeController = TextEditingController();
   final examNameController = TextEditingController();
+  final privateNoteController = TextEditingController();
+  final parentNoteController = TextEditingController();
+  bool _showParentNote = false;
 
   @override
   void initState() {
@@ -54,6 +57,8 @@ class _AddExamScreenState extends State<AddExamScreen> {
     examNameController.dispose();
     currentDegreeController.dispose();
     maxDegreeController.dispose();
+    privateNoteController.dispose();
+    parentNoteController.dispose();
     super.dispose();
   }
 
@@ -75,6 +80,15 @@ class _AddExamScreenState extends State<AddExamScreen> {
 
     try {
       // ✅ 1. إنشاء نموذج النشاط
+      final privateNote = privateNoteController.text.trim().isEmpty
+          ? null
+          : privateNoteController.text.trim();
+      final enteredParentNote = _showParentNote
+          ? parentNoteController.text.trim()
+          : null;
+      final parentNote = enteredParentNote?.isEmpty == true
+          ? null
+          : enteredParentNote;
       final activity = ActivityModel(
         type: "exam",
         date: date.toIso8601String(),
@@ -84,6 +98,10 @@ class _AddExamScreenState extends State<AddExamScreen> {
         examStatus: isPresent == true ? "حاضر" : "غائب",
         currentDegree: currentDegreeController.text,
         maxDegree: maxDegreeController.text,
+        note: null,
+        privateNote: privateNote,
+        parentNote: parentNote,
+        isParentNoteVisible: _showParentNote && parentNote != null,
         studentRating: studentRating,
       );
 
@@ -630,6 +648,9 @@ class _AddExamScreenState extends State<AddExamScreen> {
               ],
             ),
 
+            const SizedBox(height: 12),
+            _buildNotesFields(),
+
             const SizedBox(height: 36),
             SizedBox(
               width: double.infinity,
@@ -695,4 +716,83 @@ class _AddExamScreenState extends State<AddExamScreen> {
       ),
     );
   }
+
+  Widget _buildNotesFields() => Column(
+    children: [
+      _fieldCard(
+        icon: Icons.edit_note_rounded,
+        label: 'ملاحظات خاصة',
+        customChild: _labeledNoteField(
+          label: 'ملاحظات خاصة (لن تظهر لولي الأمر)',
+          controller: privateNoteController,
+        ),
+      ),
+      _fieldCard(
+        icon: Icons.visibility_outlined,
+        label: 'إظهار ملاحظات لولي الأمر',
+        customChild: Row(
+          children: [
+            Switch.adaptive(
+              value: _showParentNote,
+              activeColor: _kPrimary,
+              onChanged: (value) => setState(() => _showParentNote = value),
+            ),
+            const Expanded(
+              child: Text(
+                'إظهار ملاحظات لولي الأمر',
+                textAlign: TextAlign.right,
+                style: TextStyle(fontFamily: 'cairo', color: _kNavy),
+              ),
+            ),
+          ],
+        ),
+      ),
+      if (_showParentNote)
+        _fieldCard(
+          icon: Icons.edit_note_rounded,
+          label: 'ملاحظات لولي الأمر',
+          customChild: _labeledNoteField(
+            label: 'ملاحظات لولي الأمر',
+            controller: parentNoteController,
+          ),
+        ),
+    ],
+  );
+
+  Widget _labeledNoteField({
+    required String label,
+    required TextEditingController controller,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [
+      Text(
+        label,
+        textAlign: TextAlign.right,
+        style: const TextStyle(
+          fontFamily: 'cairo',
+          fontWeight: FontWeight.bold,
+          fontSize: 14.5,
+          color: _kNavy,
+        ),
+      ),
+      const SizedBox(height: 4),
+      TextField(
+        controller: controller,
+        textAlign: TextAlign.right,
+        maxLines: 2,
+        style: const TextStyle(
+          fontFamily: 'cairo',
+          fontSize: 13,
+          color: _kNavyLight,
+        ),
+        decoration: const InputDecoration(
+          isDense: true,
+          contentPadding: EdgeInsets.zero,
+          border: InputBorder.none,
+          hintText: 'اكتب الملاحظة هنا',
+          hintStyle: TextStyle(fontFamily: 'cairo', color: _kHint),
+        ),
+      ),
+    ],
+  );
 }
