@@ -1,9 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
 import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/auth/firestore_path.dart';
+import 'package:seba/features/students/student_code_service.dart';
 import 'package:seba/model/activity_model_type.dart';
 import 'package:seba/model/group_model.dart';
 import 'package:seba/model/student_model.dart';
@@ -54,6 +56,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
   bool _loading = true;
   bool _isGeneratingReport = false;
   bool _isDeleting = false;
+  bool _isCopyingStudentCode = false;
 
   // متغيرات التحديد المتعدد لسجلات الحضور والغياب
   bool _isSelectionMode = false;
@@ -441,6 +444,36 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
       }
     } finally {
       if (mounted) setState(() => _isGeneratingReport = false);
+    }
+  }
+
+  Future<void> _copyStudentCode() async {
+    final studentId = widget.student.id;
+    if (studentId == null || _isCopyingStudentCode) return;
+    setState(() => _isCopyingStudentCode = true);
+    try {
+      final code = await StudentCodeService().ensureStudentCode(
+        teacherId: AppSession.effectiveTeacherId,
+        studentId: studentId,
+      );
+      await Clipboard.setData(ClipboardData(
+        text: 'مرحباً،\n'
+            'كود متابعة ابنك ${widget.student.name ?? 'الطالب'} هو: $code\n'
+            'لاستخدامه: حمّل تطبيق سبيل، سجّل كولي أمر، وأدخل الكود ده لمتابعة سجلات ابنك.',
+      ));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم نسخ كود الطالب')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر إنشاء كود الطالب: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isCopyingStudentCode = false);
     }
   }
 
@@ -925,6 +958,13 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
             ),
           )
         : const SizedBox.shrink();
+    final studentCodeButton = AppSession.isTeacher
+        ? IconButton(
+            tooltip: 'نسخ كود متابعة الطالب',
+            icon: const Icon(Icons.copy_rounded, color: _kPrimary),
+            onPressed: _isCopyingStudentCode ? null : _copyStudentCode,
+          )
+        : const SizedBox.shrink();
 
     final PreferredSizeWidget appBarWidget = _isSelectionMode
         ? AppBar(
@@ -1057,6 +1097,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
                 },
               ),
               reportButton,
+              studentCodeButton,
             ],
             bottom: groupIds.isNotEmpty
                 ? PreferredSize(

@@ -7,7 +7,10 @@ import 'package:seba/features/subscription/data/repositories/subscription_reposi
 enum _AccountRole { teacher, assistant }
 
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  const RegisterScreen({super.key, this.registerAsAssistant = false});
+
+  /// Opens the registration form with the assistant role already selected.
+  final bool registerAsAssistant;
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -18,7 +21,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _authService = AuthService();
   final _subscriptionRepository = SubscriptionRepository();
 
-  _AccountRole selectedRole = _AccountRole.teacher;
+  late _AccountRole selectedRole;
 
   // Controllers
   final nameController = TextEditingController();
@@ -33,6 +36,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
   String? errorMessage;
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
+
+  @override
+  void initState() {
+    super.initState();
+    selectedRole = widget.registerAsAssistant
+        ? _AccountRole.assistant
+        : _AccountRole.teacher;
+  }
 
   @override
   void dispose() {

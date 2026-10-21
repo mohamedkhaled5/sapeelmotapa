@@ -23,7 +23,7 @@ class UserModel {
   final String email;
   final DateTime? createdAt;
 
-  /// "teacher" أو "assistant"
+  /// "teacher" أو "assistant" أو "admin" أو "parent".
   final String role;
 
   // ================== خاص بالمدرس فقط ==================

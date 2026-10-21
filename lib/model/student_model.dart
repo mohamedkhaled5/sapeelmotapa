@@ -11,6 +11,8 @@ class StudentModel {
   String? parentName;
   String? parentRelation;
   String? phone;
+  String? studentCode;
+  String? teacherName;
   bool? conectWithPhone;
   bool? conectWithWhatsApp;
 
@@ -21,6 +23,8 @@ class StudentModel {
     this.parentName,
     this.parentRelation,
     this.phone,
+    this.studentCode,
+    this.teacherName,
     this.conectWithPhone,
     this.conectWithWhatsApp,
   });
@@ -33,6 +37,8 @@ class StudentModel {
       'parentName': parentName,
       'parentRelation': parentRelation,
       'phone': phone,
+      'studentCode': studentCode,
+      if (teacherName != null) 'teacherName': teacherName,
       'conectWithPhone': conectWithPhone,
       'conectWithWhatsApp': conectWithWhatsApp,
     };
@@ -48,6 +54,8 @@ class StudentModel {
       parentName: json["parentName"],
       parentRelation: json["parentRelation"],
       phone: json["phone"],
+      studentCode: json["studentCode"],
+      teacherName: json["teacherName"],
       conectWithPhone: json["conectWithPhone"],
       conectWithWhatsApp: json["conectWithWhatsApp"],
     );
@@ -61,6 +69,8 @@ class StudentModel {
       parentName: parentName,
       parentRelation: parentRelation,
       phone: phone,
+      studentCode: studentCode,
+      teacherName: teacherName,
       conectWithPhone: conectWithPhone,
       conectWithWhatsApp: conectWithWhatsApp,
     );

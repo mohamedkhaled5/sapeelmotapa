@@ -147,7 +147,6 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               examCount++;
             }
           }
-
         }
 
         // الحسابات المئوية لكل طالب
@@ -161,8 +160,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
             totalAttendance + (attendanceRatingCount * 10);
         final attendanceScorePercentage = attendancePossiblePoints > 0
             ? ((presentCount + attendanceRatingTotal) /
-                    attendancePossiblePoints) *
-                100
+                      attendancePossiblePoints) *
+                  100
             : 0.0;
         final combinedScore = examCount > 0 && totalAttendance > 0
             ? (examPct + attendanceScorePercentage) / 2
@@ -306,7 +305,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        "ترتيب الطلاب (${_rankingModeLabel})",
+                        "ترتيب الطلاب ($_rankingModeLabel)",
                         style: TextStyle(
                           fontFamily: 'cairo',
                           fontSize: 16,
@@ -512,26 +511,27 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   }
 
   Widget _buildAttendanceHighlights() {
-    final attendanceRank = _statsList
-        .where((stat) => stat.presentCount + stat.absentCount > 0)
-        .toList()
-      ..sort((a, b) {
-        final byRate = b.attendancePercentage.compareTo(
-          a.attendancePercentage,
-        );
-        return byRate != 0 ? byRate : b.presentCount.compareTo(a.presentCount);
-      });
+    final attendanceRank =
+        _statsList
+            .where((stat) => stat.presentCount + stat.absentCount > 0)
+            .toList()
+          ..sort((a, b) {
+            final byRate = b.attendancePercentage.compareTo(
+              a.attendancePercentage,
+            );
+            return byRate != 0
+                ? byRate
+                : b.presentCount.compareTo(a.presentCount);
+          });
 
-    final absenceRank = _statsList
-        .where((stat) => stat.absentCount > 0)
-        .toList()
-      ..sort((a, b) {
-        final byCount = b.absentCount.compareTo(a.absentCount);
-        if (byCount != 0) return byCount;
-        final aRate = a.absentCount / (a.presentCount + a.absentCount);
-        final bRate = b.absentCount / (b.presentCount + b.absentCount);
-        return bRate.compareTo(aRate);
-      });
+    final absenceRank =
+        _statsList.where((stat) => stat.absentCount > 0).toList()..sort((a, b) {
+          final byCount = b.absentCount.compareTo(a.absentCount);
+          if (byCount != 0) return byCount;
+          final aRate = a.absentCount / (a.presentCount + a.absentCount);
+          final bRate = b.absentCount / (b.presentCount + b.absentCount);
+          return bRate.compareTo(aRate);
+        });
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

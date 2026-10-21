@@ -276,13 +276,21 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
       final batch = FirebaseFirestore.instance.batch();
 
       for (String studentId in _selectedStudentIds) {
+        final studentRef = FirestorePaths.students.doc(studentId);
+        final studentSnapshot = await studentRef.get();
+        final studentCode = studentSnapshot.data()?['studentCode'] as String?;
+        if (studentCode != null && studentCode.isNotEmpty) {
+          batch.delete(FirebaseFirestore.instance
+              .collection('studentCodes')
+              .doc(studentCode));
+        }
         final activities = await FirestorePaths.studentActivities(
           studentId,
         ).get();
         for (var doc in activities.docs) {
           batch.delete(doc.reference);
         }
-        batch.delete(FirestorePaths.students.doc(studentId));
+        batch.delete(studentRef);
       }
 
       await batch.commit();
@@ -303,13 +311,21 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
   }
 
   Future<void> deleteStudent(String studentId) async {
+    final studentRef = FirestorePaths.students.doc(studentId);
+    final studentSnapshot = await studentRef.get();
+    final studentCode = studentSnapshot.data()?['studentCode'] as String?;
     final activities = await FirestorePaths.studentActivities(studentId).get();
     final batch = FirebaseFirestore.instance.batch();
 
     for (var doc in activities.docs) {
       batch.delete(doc.reference);
     }
-    batch.delete(FirestorePaths.students.doc(studentId));
+    if (studentCode != null && studentCode.isNotEmpty) {
+      batch.delete(FirebaseFirestore.instance
+          .collection('studentCodes')
+          .doc(studentCode));
+    }
+    batch.delete(studentRef);
     await batch.commit();
   }
 

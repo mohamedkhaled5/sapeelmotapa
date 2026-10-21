@@ -1,0 +1,442 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ================================================================
+    // Helper functions
+    // ================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function myProfileExists() {
+      return exists(
+        /databases/$(database)/documents/users/$(request.auth.uid)
+      );
+    }
+
+    function myProfile() {
+      return get(
+        /databases/$(database)/documents/users/$(request.auth.uid)
+      ).data;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && myProfileExists()
+        && myProfile().role == 'admin';
+    }
+
+    function isApprovedAssistantOf(teacherId) {
+      return isSignedIn()
+        && myProfileExists()
+        && myProfile().role == 'assistant'
+        && myProfile().teacherId == teacherId
+        && myProfile().status == 'approved';
+    }
+
+    function belongsToTeacher(teacherId) {
+      return isSignedIn() && (
+        request.auth.uid == teacherId
+        || isApprovedAssistantOf(teacherId)
+        || isAdmin()
+      );
+    }
+
+    function isParentOf(teacherId, studentId) {
+      return isSignedIn()
+        && exists(
+          /databases/$(database)/documents/users/$(request.auth.uid)/children/$(teacherId + '_' + studentId)
+        );
+    }
+
+    function hasPermission(teacherId, key) {
+      return isSignedIn() && (
+        request.auth.uid == teacherId
+        || isAdmin()
+        || (
+          isApprovedAssistantOf(teacherId)
+          && myProfile().permissions[key] == true
+        )
+      );
+    }
+
+    function onlyFieldsChanged(fields) {
+      return resource == null
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    // ================================================================
+    // users/{uid}
+    // ================================================================
+    match /users/{uid} {
+
+      allow get: if isSignedIn() && (
+        request.auth.uid == uid
+        || isAdmin()
+        || isApprovedAssistantOf(uid)
+      );
+
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasAll([
+          'role',
+          'name',
+          'email',
+          'uid'
+        ])
+        && (
+          request.resource.data.role == 'teacher'
+          || (
+            request.resource.data.role == 'assistant'
+            && request.resource.data.status == 'pending'
+          )
+          || (
+            request.resource.data.role == 'parent'
+            && request.resource.data.keys().hasOnly([
+              'uid',
+              'name',
+              'email',
+              'role',
+              'createdAt'
+            ])
+            && request.resource.data.createdAt == request.time
+          )
+        );
+
+      allow update: if isSignedIn() && (
+        isAdmin()
+        || (
+          request.auth.uid == uid
+          && onlyFieldsChanged(['name', 'photoUrl', 'inviteCode'])
+        )
+        || (
+          request.auth.uid == uid
+          && resource.data.role == 'assistant'
+          && onlyFieldsChanged(['teacherId', 'status'])
+          && request.resource.data.status == 'pending'
+        )
+        || (
+          request.auth.uid == uid
+          && resource.data.role == 'assistant'
+          && onlyFieldsChanged(['teacherId', 'status', 'permissions'])
+          && request.resource.data.status == 'removed'
+        )
+        || (
+          resource.data.role == 'assistant'
+          && resource.data.teacherId == request.auth.uid
+          && onlyFieldsChanged(['status', 'permissions', 'teacherId'])
+        )
+        || (
+          request.auth.uid == uid
+          && resource.data.role == 'assistant'
+          && onlyFieldsChanged(['permissions'])
+        )
+        || (
+          request.auth.uid == uid
+          && resource.data.role == 'teacher'
+          && onlyFieldsChanged(['subscription', 'maxAssistants'])
+        )
+        || (
+          request.auth.uid == uid
+          && resource.data.role == 'teacher'
+          && onlyFieldsChanged(['maxAssistants'])
+        )
+        || (
+          request.auth.uid == uid
+          && resource.data.role == 'teacher'
+          && onlyFieldsChanged(['subscription'])
+        )
+      );
+
+      allow delete: if isAdmin();
+
+      // ==============================================================
+      // users/{uid}/children/{childId}
+      // ==============================================================
+      match /children/{childId} {
+        allow read: if isSignedIn()
+          && request.auth.uid == uid;
+
+        allow create, update: if isSignedIn()
+          && request.auth.uid == uid
+          && myProfileExists()
+          && myProfile().role == 'parent'
+          && request.resource.data.keys().hasAll([
+            'studentCode',
+            'teacherId',
+            'studentId',
+            'addedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'studentCode',
+            'teacherId',
+            'studentId',
+            'addedAt'
+          ])
+          && request.resource.data.studentCode is string
+          && request.resource.data.teacherId is string
+          && request.resource.data.studentId is string
+          && childId == (
+            request.resource.data.teacherId
+            + '_' + request.resource.data.studentId
+          )
+          && request.resource.data.addedAt == request.time
+          && exists(
+            /databases/$(database)/documents/studentCodes/$(request.resource.data.studentCode)
+          )
+          && get(
+            /databases/$(database)/documents/studentCodes/$(request.resource.data.studentCode)
+          ).data.teacherId == request.resource.data.teacherId
+          && get(
+            /databases/$(database)/documents/studentCodes/$(request.resource.data.studentCode)
+          ).data.studentId == request.resource.data.studentId;
+
+        allow delete: if isSignedIn()
+          && request.auth.uid == uid;
+      }
+
+      // ==============================================================
+      // users/{uid}/fcmTokens/{tokenId}
+      // ==============================================================
+      match /fcmTokens/{tokenId} {
+        // التطبيق لا يحتاج قراءة توكنات FCM.
+        allow get, list: if false;
+
+        allow create, update: if isSignedIn()
+          && request.auth.uid == uid
+          && request.resource.data.keys().hasAll([
+            'token',
+            'platform',
+            'role',
+            'updatedAt'
+          ])
+          // إذا أُضيف حقل جديد في كود حفظ التوكن، أضفه هنا أيضًا.
+          && request.resource.data.keys().hasOnly([
+            'token',
+            'platform',
+            'role',
+            'updatedAt'
+          ])
+          && request.resource.data.token == tokenId
+          && request.resource.data.platform == 'android'
+          && request.resource.data.role in [
+            'teacher',
+            'assistant',
+            'admin',
+            'unknown'
+          ]
+          // يجب إرسال updatedAt باستخدام FieldValue.serverTimestamp().
+          && request.resource.data.updatedAt == request.time;
+
+        allow delete: if isSignedIn()
+          && request.auth.uid == uid;
+      }
+
+      // ==============================================================
+      // users/{uid}/notifications/{notificationId}
+      // ==============================================================
+      match /notifications/{notificationId} {
+        allow get, list: if isSignedIn()
+          && request.auth.uid == uid;
+
+        allow create: if isSignedIn()
+          && request.auth.uid == uid
+          && request.resource.data.keys().hasAll([
+            'title',
+            'body',
+            'data',
+            'messageId',
+            'receivedAt',
+            'sentAt',
+            'read'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'title',
+            'body',
+            'data',
+            'messageId',
+            'receivedAt',
+            'sentAt',
+            'read'
+          ])
+          && request.resource.data.title is string
+          && request.resource.data.body is string
+          && request.resource.data.data is map
+          && request.resource.data.receivedAt == request.time
+          && request.resource.data.read == false;
+
+        allow update: if isSignedIn()
+          && request.auth.uid == uid
+          && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['read'])
+          && request.resource.data.read is bool;
+
+        allow delete: if isSignedIn()
+          && request.auth.uid == uid;
+      }
+    }
+
+    // ================================================================
+    // studentCodes
+    // ================================================================
+    match /studentCodes/{code} {
+      allow get: if isSignedIn();
+      allow list: if false;
+
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly([
+          'teacherId',
+          'studentId',
+          'createdAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'teacherId',
+          'studentId',
+          'createdAt'
+        ])
+        && request.resource.data.studentId is string
+        && request.resource.data.teacherId == request.auth.uid
+        && exists(
+          /databases/$(database)/documents/users/$(request.auth.uid)/students/$(request.resource.data.studentId)
+        )
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if false;
+
+      // حذف الكود مسموح فقط مع حذف الطالب نفسه في العملية نفسها.
+      allow delete: if resource.data.teacherId is string
+        && resource.data.studentId is string
+        && hasPermission(resource.data.teacherId, 'deleteStudent')
+        && !existsAfter(
+          /databases/$(database)/documents/users/$(resource.data.teacherId)/students/$(resource.data.studentId)
+        );
+    }
+
+    // ================================================================
+    // subscription_codes
+    // ================================================================
+    match /subscription_codes/{codeId} {
+
+      allow get: if isSignedIn();
+
+      allow list: if isAdmin();
+
+      allow update: if isSignedIn() && (
+        isAdmin()
+        || (
+          onlyFieldsChanged(['used', 'usedBy', 'usedAt'])
+          && resource.data.used == false
+          && request.resource.data.used == true
+          && request.resource.data.usedBy == request.auth.uid
+        )
+      );
+
+      allow create, delete: if isAdmin();
+    }
+
+    // ================================================================
+    // inviteCodes
+    // ================================================================
+    match /inviteCodes/{code} {
+
+      allow get: if true;
+
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() && (
+        isAdmin()
+        || (
+          request.resource.data.keys().hasOnly(['teacherId'])
+          && request.resource.data.teacherId == request.auth.uid
+        )
+      );
+
+      allow update, delete: if isAdmin();
+    }
+
+    // ================================================================
+    // groups
+    // ================================================================
+    match /users/{teacherId}/groups/{groupId} {
+      // قراءة المجموعات مسموحة للمستخدمين المسجلين لعرض مجموعات الأبناء.
+      allow read: if belongsToTeacher(teacherId) || isSignedIn();
+      allow create: if hasPermission(teacherId, 'createGroup');
+      allow update: if hasPermission(teacherId, 'editGroup');
+      allow delete: if hasPermission(teacherId, 'deleteGroup');
+    }
+
+    // ================================================================
+    // subjects
+    // ================================================================
+    match /users/{teacherId}/subjects/{subjectId} {
+      allow read: if belongsToTeacher(teacherId);
+      allow write: if hasPermission(teacherId, 'manageSubjectsGrades');
+    }
+
+    // ================================================================
+    // grades
+    // ================================================================
+    match /users/{teacherId}/grades/{gradeId} {
+      allow read: if belongsToTeacher(teacherId);
+      allow write: if hasPermission(teacherId, 'manageSubjectsGrades');
+    }
+
+    // ================================================================
+    // students
+    // ================================================================
+    match /users/{teacherId}/students/{studentId} {
+      allow read: if belongsToTeacher(teacherId)
+        || isParentOf(teacherId, studentId);
+
+      allow create: if hasPermission(teacherId, 'createStudent');
+
+      allow update: if (
+          request.auth != null
+          && request.auth.uid == teacherId
+          && onlyFieldsChanged(['studentCode', 'teacherName'])
+        )
+        || (
+          onlyFieldsChanged(['groupIds'])
+          && hasPermission(teacherId, 'transferStudent')
+        )
+        || hasPermission(teacherId, 'editStudent');
+
+      allow delete: if hasPermission(teacherId, 'deleteStudent');
+
+      match /activities/{activityId} {
+        allow read: if belongsToTeacher(teacherId)
+          || isParentOf(teacherId, studentId);
+
+        allow create: if (
+            request.resource.data.type == 'attendance'
+            && hasPermission(teacherId, 'attendance')
+          )
+          || (
+            request.resource.data.type == 'exam'
+            && hasPermission(teacherId, 'exams')
+          );
+
+        allow update, delete: if (
+            resource.data.type == 'attendance'
+            && hasPermission(teacherId, 'attendance')
+          )
+          || (
+            resource.data.type == 'exam'
+            && hasPermission(teacherId, 'exams')
+          );
+      }
+    }
+
+    // ================================================================
+    // Fallback: منع الوصول إلى أي مسار غير مذكور أعلاه.
+    // ================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

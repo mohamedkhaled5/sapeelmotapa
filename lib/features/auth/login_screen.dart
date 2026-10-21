@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:seba/features/auth/auth_service.dart';
 import 'package:seba/features/auth/register_screen.dart';
 import 'package:seba/features/auth/forgot_password_screen.dart';
+import 'package:seba/features/parent/screens/parent_register_screen.dart';
 
 const _kNavy = Color(0xFF16213E);
 const _kNavyLight = Color(0xFF24365C);
@@ -341,14 +342,79 @@ class _LoginScreenState extends State<LoginScreen> {
 
                 const SizedBox(height: 18),
 
-                TextButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const RegisterScreen()),
+                const SizedBox(height: 8),
+                const Text(
+                  'إنشاء حساب جديد',
+                  style: TextStyle(
+                    color: _kNavy,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'اختر نوع الحساب الذي تريد إنشاءه',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: _kHint),
+                ),
+                const SizedBox(height: 12),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isWide = constraints.maxWidth >= 700;
+                    final optionWidth = isWide
+                        ? (constraints.maxWidth - 16) / 3
+                        : constraints.maxWidth;
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        SizedBox(
+                          width: optionWidth,
+                          child: _registrationOption(
+                            icon: Icons.school_outlined,
+                            title: 'التسجيل كمدرس',
+                            subtitle: 'إنشاء حساب مدرس جديد',
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const RegisterScreen(),
+                              ),
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: optionWidth,
+                          child: _registrationOption(
+                            icon: Icons.support_agent_outlined,
+                            title: 'التسجيل كمساعد',
+                            subtitle: 'ستحتاج إلى كود دعوة من المدرس',
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const RegisterScreen(
+                                  registerAsAssistant: true,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          width: optionWidth,
+                          child: _registrationOption(
+                            icon: Icons.family_restroom_outlined,
+                            title: 'التسجيل كولي أمر',
+                            subtitle: 'تابع سجلات أبنائك باستخدام كود الطالب',
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const ParentRegisterScreen(),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     );
                   },
-                  child: const Text("ليس لديك حساب؟ إنشاء حساب جديد"),
                 ),
               ],
             ),
@@ -357,4 +423,36 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
+
+  Widget _registrationOption({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) => Card(
+    margin: EdgeInsets.zero,
+    color: Colors.white,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(22),
+      side: const BorderSide(color: _kCardBorder),
+    ),
+    child: ListTile(
+      onTap: isLoading ? null : onTap,
+      leading: Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(
+          color: _kIconBg,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(icon, color: _kNavy),
+      ),
+      title: Text(
+        title,
+        style: const TextStyle(color: _kNavy, fontWeight: FontWeight.bold),
+      ),
+      subtitle: Text(subtitle, style: const TextStyle(color: _kHint)),
+      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16, color: _kHint),
+    ),
+  );
 }

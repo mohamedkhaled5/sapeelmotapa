@@ -267,6 +267,10 @@ class _GroupsDisplayScreenState extends State<GroupsDisplayScreen> {
             for (final activity in activities.docs) {
               batch.delete(activity.reference);
             }
+            final studentCode = data['studentCode'] as String?;
+            if (studentCode != null && studentCode.isNotEmpty) {
+              batch.delete(firestore.collection('studentCodes').doc(studentCode));
+            }
             batch.delete(studentDoc.reference);
           } else {
             groupIds.remove(groupId);

@@ -12,6 +12,7 @@ import 'package:seba/features/notifications/push_notification_service.dart';
 import 'package:seba/features/subscription/presentation/guards/subscription_guard.dart';
 import 'package:seba/model/user_model.dart';
 import 'package:seba/screens/home/home_page_screen.dart';
+import 'package:seba/features/parent/screens/parent_home_screen.dart';
 
 class AuthWrapper extends StatefulWidget {
   const AuthWrapper({super.key});
@@ -44,7 +45,10 @@ class _AuthWrapperState extends State<AuthWrapper> {
 
         if (user.providerData.any((provider) => provider.providerId == 'password') &&
             !user.emailVerified) {
-          return const EmailVerificationScreen();
+          return _UnverifiedAccountRouter(
+            userId: user.uid,
+            authService: authService,
+          );
         }
 
         print('🔐 المستخدم مسجل دخول: uid=${user.uid}, email=${user.email}');
@@ -53,6 +57,26 @@ class _AuthWrapperState extends State<AuthWrapper> {
       },
     );
   }
+}
+
+/// Keeps the existing email-verification gate while allowing parent accounts
+/// to use the app's parent role flow.
+class _UnverifiedAccountRouter extends StatelessWidget {
+  const _UnverifiedAccountRouter({required this.userId, required this.authService});
+
+  final String userId;
+  final AuthService authService;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+    stream: FirebaseFirestore.instance.collection('users').doc(userId).snapshots(),
+    builder: (context, snapshot) {
+      if (snapshot.hasData && snapshot.data!.exists && snapshot.data!.data()?['role'] == 'parent') {
+        return _UserDocWatcher(userId: userId, authService: authService);
+      }
+      return const EmailVerificationScreen();
+    },
+  );
 }
 
 /// Watches `users/{uid}` and gracefully handles the case when the
@@ -124,6 +148,11 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
         final userModel = UserModel.fromFirestore(docSnapshot.data!);
 
         print('✅ تم تحميل بيانات الحساب بنجاح: role=${userModel.role}');
+
+        if (userModel.role == 'parent') {
+          AppSession.clear();
+          return const ParentHomeScreen();
+        }
 
         // ================== Admin ==================
         if (userModel.role == 'admin') {
