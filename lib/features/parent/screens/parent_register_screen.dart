@@ -52,12 +52,14 @@ class _ParentRegisterScreenState extends State<ParentRegisterScreen> {
       if (!mounted) return;
       Navigator.of(context).popUntil((route) => route.isFirst);
     } on FirebaseAuthException catch (error) {
-      if (mounted) setState(() => _error = switch (error.code) {
+      if (mounted) {
+        setState(() => _error = switch (error.code) {
         'email-already-in-use' => 'هذا البريد مسجل بالفعل',
         'weak-password' => 'كلمة المرور ضعيفة',
         'invalid-email' => 'البريد الإلكتروني غير صحيح',
         _ => 'تعذر إنشاء الحساب، حاول مرة أخرى',
       });
+      }
     } catch (_) {
       if (mounted) setState(() => _error = 'تعذر إنشاء الحساب، حاول مرة أخرى');
     } finally {

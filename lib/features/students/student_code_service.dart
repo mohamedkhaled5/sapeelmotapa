@@ -57,7 +57,7 @@ class StudentCodeService {
           });
           transaction.update(studentRef, {
             'studentCode': candidate,
-            if (teacherName != null) 'teacherName': teacherName,
+            'teacherName': ?teacherName,
           });
           return candidate;
         });
