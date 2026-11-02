@@ -37,28 +37,98 @@ service cloud.firestore {
         && myProfile().status == 'approved';
     }
 
+    function subscriptionIsActive(user) {
+      let subscription = user.get('subscription', {});
+      return user.get('role', '') == 'teacher'
+        && subscription is map
+        && subscription.get('active', false) == true
+        && subscription.get('endDate', null) is timestamp
+        && subscription.get('endDate', null) > request.time;
+    }
+
+    function hasActiveSubscription(teacherId) {
+      let userPath = /databases/$(database)/documents/users/$(teacherId);
+      return exists(userPath)
+        && subscriptionIsActive(get(userPath).data);
+    }
+
+    function subscriptionAllowsFeature(subscription, featureKey) {
+      return !(subscription is map)
+        || !('plan' in subscription)
+        || !exists(
+          /databases/$(database)/documents/subscription_plans/$(subscription.plan)
+        )
+        || !(get(
+          /databases/$(database)/documents/subscription_plans/$(subscription.plan)
+        ).data.get('features', {}) is map)
+        || get(
+          /databases/$(database)/documents/subscription_plans/$(subscription.plan)
+        ).data.features.get(featureKey, null) != false;
+    }
+
+    function planAllowsFeature(teacherId, featureKey) {
+      let teacherPath = /databases/$(database)/documents/users/$(teacherId);
+      return !exists(teacherPath)
+        || subscriptionAllowsFeature(
+          get(teacherPath).data.get('subscription', {}),
+          featureKey
+        );
+    }
+
+    function featureForPermission(permissionKey) {
+      return permissionKey in ['createGroup', 'editGroup', 'deleteGroup']
+        ? 'groups'
+        : permissionKey in ['createStudent', 'editStudent', 'deleteStudent', 'transferStudent']
+          ? 'students'
+          : permissionKey;
+    }
+
+    function parentTrackingEnabled(teacherId) {
+      return hasActiveSubscription(teacherId)
+        && planAllowsFeature(teacherId, 'parentTracking');
+    }
+
     function belongsToTeacher(teacherId) {
       return isSignedIn() && (
-        request.auth.uid == teacherId
-        || isApprovedAssistantOf(teacherId)
-        || isAdmin()
+        isAdmin()
+        || (
+          request.auth.uid == teacherId
+          && hasActiveSubscription(teacherId)
+        )
+        || (
+          isApprovedAssistantOf(teacherId)
+          && hasActiveSubscription(teacherId)
+        )
       );
     }
 
     function isParentOf(teacherId, studentId) {
       return isSignedIn()
+        && parentTrackingEnabled(teacherId)
         && exists(
           /databases/$(database)/documents/users/$(request.auth.uid)/children/$(teacherId + '_' + studentId)
         );
     }
 
+    function isParentRole() {
+      return isSignedIn()
+        && myProfileExists()
+        && myProfile().role == 'parent';
+    }
+
     function hasPermission(teacherId, key) {
       return isSignedIn() && (
-        request.auth.uid == teacherId
-        || isAdmin()
+        isAdmin()
         || (
-          isApprovedAssistantOf(teacherId)
-          && myProfile().permissions[key] == true
+          hasActiveSubscription(teacherId)
+          && planAllowsFeature(teacherId, featureForPermission(key))
+          && (
+            request.auth.uid == teacherId
+            || (
+              isApprovedAssistantOf(teacherId)
+              && myProfile().permissions[key] == true
+            )
+          )
         )
       );
     }
@@ -90,10 +160,33 @@ service cloud.firestore {
           'uid'
         ])
         && (
-          request.resource.data.role == 'teacher'
+          (
+            request.resource.data.role == 'teacher'
+            && request.resource.data.keys().hasOnly([
+              'uid',
+              'name',
+              'email',
+              'role',
+              'createdAt',
+              'inviteCode',
+              'photoUrl'
+            ])
+            && request.resource.data.createdAt == request.time
+          )
           || (
             request.resource.data.role == 'assistant'
             && request.resource.data.status == 'pending'
+            && request.resource.data.keys().hasOnly([
+              'uid',
+              'name',
+              'email',
+              'role',
+              'createdAt',
+              'teacherId',
+              'status',
+              'permissions'
+            ])
+            && request.resource.data.createdAt == request.time
           )
           || (
             request.resource.data.role == 'parent'
@@ -129,27 +222,8 @@ service cloud.firestore {
         || (
           resource.data.role == 'assistant'
           && resource.data.teacherId == request.auth.uid
-          && onlyFieldsChanged(['status', 'permissions', 'teacherId'])
-        )
-        || (
-          request.auth.uid == uid
-          && resource.data.role == 'assistant'
+          && hasPermission(request.auth.uid, 'assistantManagement')
           && onlyFieldsChanged(['permissions'])
-        )
-        || (
-          request.auth.uid == uid
-          && resource.data.role == 'teacher'
-          && onlyFieldsChanged(['subscription', 'maxAssistants'])
-        )
-        || (
-          request.auth.uid == uid
-          && resource.data.role == 'teacher'
-          && onlyFieldsChanged(['maxAssistants'])
-        )
-        || (
-          request.auth.uid == uid
-          && resource.data.role == 'teacher'
-          && onlyFieldsChanged(['subscription'])
         )
       );
 
@@ -160,12 +234,14 @@ service cloud.firestore {
       // ==============================================================
       match /children/{childId} {
         allow read: if isSignedIn()
-          && request.auth.uid == uid;
+          && request.auth.uid == uid
+          && parentTrackingEnabled(resource.data.teacherId);
 
         allow create, update: if isSignedIn()
           && request.auth.uid == uid
           && myProfileExists()
           && myProfile().role == 'parent'
+          && parentTrackingEnabled(request.resource.data.teacherId)
           && request.resource.data.keys().hasAll([
             'studentCode',
             'teacherId',
@@ -285,10 +361,13 @@ service cloud.firestore {
     // studentCodes
     // ================================================================
     match /studentCodes/{code} {
-      allow get: if isSignedIn();
+      allow get: if isSignedIn()
+        && resource.data.teacherId is string
+        && parentTrackingEnabled(resource.data.teacherId);
       allow list: if false;
 
       allow create: if isSignedIn()
+        && parentTrackingEnabled(request.auth.uid)
         && request.resource.data.keys().hasOnly([
           'teacherId',
           'studentId',
@@ -322,21 +401,21 @@ service cloud.firestore {
     // ================================================================
     match /subscription_codes/{codeId} {
 
-      allow get: if isSignedIn();
+      allow get: if isAdmin();
 
       allow list: if isAdmin();
 
-      allow update: if isSignedIn() && (
-        isAdmin()
-        || (
-          onlyFieldsChanged(['used', 'usedBy', 'usedAt'])
-          && resource.data.used == false
-          && request.resource.data.used == true
-          && request.resource.data.usedBy == request.auth.uid
-        )
-      );
+      allow update: if isAdmin();
 
       allow create, delete: if isAdmin();
+    }
+
+    // ================================================================
+    // subscription_plans
+    // ================================================================
+    match /subscription_plans/{planId} {
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if isAdmin();
     }
 
     // ================================================================
@@ -363,9 +442,37 @@ service cloud.firestore {
     // groups
     // ================================================================
     match /users/{teacherId}/groups/{groupId} {
-      // قراءة المجموعات مسموحة للمستخدمين المسجلين لعرض مجموعات الأبناء.
-      allow read: if belongsToTeacher(teacherId) || isSignedIn();
-      allow create: if hasPermission(teacherId, 'createGroup');
+      allow read: if (
+          belongsToTeacher(teacherId)
+          && planAllowsFeature(teacherId, 'groups')
+        )
+        || (isParentRole() && parentTrackingEnabled(teacherId));
+      allow create: if hasPermission(teacherId, 'createGroup')
+        && request.resource.data.keys().hasAll([
+          'name',
+          'subject',
+          'grade',
+          'daysName',
+          'startTime',
+          'endTime',
+          'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'name',
+          'subject',
+          'grade',
+          'daysName',
+          'startTime',
+          'endTime',
+          'createdAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.subject is string
+        && request.resource.data.grade is string
+        && request.resource.data.daysName is list
+        && request.resource.data.startTime is string
+        && request.resource.data.endTime is string
+        && request.resource.data.createdAt is string;
       allow update: if hasPermission(teacherId, 'editGroup');
       allow delete: if hasPermission(teacherId, 'deleteGroup');
     }
@@ -374,7 +481,8 @@ service cloud.firestore {
     // subjects
     // ================================================================
     match /users/{teacherId}/subjects/{subjectId} {
-      allow read: if belongsToTeacher(teacherId);
+      allow read: if belongsToTeacher(teacherId)
+        && planAllowsFeature(teacherId, 'manageSubjectsGrades');
       allow write: if hasPermission(teacherId, 'manageSubjectsGrades');
     }
 
@@ -382,7 +490,8 @@ service cloud.firestore {
     // grades
     // ================================================================
     match /users/{teacherId}/grades/{gradeId} {
-      allow read: if belongsToTeacher(teacherId);
+      allow read: if belongsToTeacher(teacherId)
+        && planAllowsFeature(teacherId, 'manageSubjectsGrades');
       allow write: if hasPermission(teacherId, 'manageSubjectsGrades');
     }
 
@@ -390,15 +499,58 @@ service cloud.firestore {
     // students
     // ================================================================
     match /users/{teacherId}/students/{studentId} {
-      allow read: if belongsToTeacher(teacherId)
+      allow read: if (
+          belongsToTeacher(teacherId)
+          && planAllowsFeature(teacherId, 'students')
+        )
         || isParentOf(teacherId, studentId);
 
-      allow create: if hasPermission(teacherId, 'createStudent');
+      allow create: if hasPermission(teacherId, 'createStudent')
+        && request.resource.data.keys().hasAll([
+          'id',
+          'name',
+          'groupIds',
+          'parentName',
+          'parentRelation',
+          'phone',
+          'studentCode',
+          'conectWithPhone',
+          'conectWithWhatsApp'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'id',
+          'name',
+          'groupIds',
+          'parentName',
+          'parentRelation',
+          'phone',
+          'studentCode',
+          'teacherName',
+          'conectWithPhone',
+          'conectWithWhatsApp'
+        ])
+        && request.resource.data.id == studentId
+        && request.resource.data.name is string
+        && request.resource.data.groupIds is list
+        && request.resource.data.parentName is string
+        && request.resource.data.parentRelation is string
+        && request.resource.data.phone is string
+        && (
+          request.resource.data.studentCode == null
+          || request.resource.data.studentCode is string
+        )
+        && (
+          !('teacherName' in request.resource.data)
+          || request.resource.data.teacherName is string
+        )
+        && request.resource.data.conectWithPhone is bool
+        && request.resource.data.conectWithWhatsApp is bool;
 
       allow update: if (
           request.auth != null
           && request.auth.uid == teacherId
           && onlyFieldsChanged(['studentCode', 'teacherName'])
+          && hasPermission(teacherId, 'students')
         )
         || (
           onlyFieldsChanged(['groupIds'])
@@ -410,10 +562,15 @@ service cloud.firestore {
 
       match /activities/{activityId} {
         allow read: if belongsToTeacher(teacherId)
+          && (
+            planAllowsFeature(teacherId, 'attendance')
+            || planAllowsFeature(teacherId, 'exams')
+          )
           || isParentOf(teacherId, studentId);
 
         allow create: if (
             request.resource.data.type == 'attendance'
+            && request.resource.data.get('source', '') != 'qr'
             && hasPermission(teacherId, 'attendance')
           )
           || (
