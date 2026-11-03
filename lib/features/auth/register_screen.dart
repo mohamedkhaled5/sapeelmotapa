@@ -456,7 +456,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   textCapitalization: TextCapitalization.characters,
                   decoration: _inputDecoration(
                     label: "كود تفعيل الاشتراك",
-                    hint: "مثال: SUB-2026-X8",
+                    hint: "مثال: SAPEEL-9X2K4P",
                     icon: Icons.card_membership_outlined,
                   ),
                   validator: (v) {

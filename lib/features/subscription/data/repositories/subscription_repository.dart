@@ -116,6 +116,9 @@ class SubscriptionRepository {
         'email': email,
         'role': 'teacher',
         'inviteCode': inviteCode,
+        'redeemedCode': codeModel.id.isNotEmpty
+            ? codeModel.id
+            : codeModel.code.toUpperCase(),
         'maxAssistants': maxAssistants,
         'subscription': {
           'active': true,
@@ -185,7 +188,6 @@ class SubscriptionRepository {
   // في subscription_repository.dart
   Future<SubscriptionCodeModel?> getSubscriptionCode(String code) async {
     final cleanCode = code.trim().toUpperCase();
-    print('🔍 البحث عن الكود: $cleanCode');
 
     try {
       final snapshot = await _firestore
@@ -193,14 +195,9 @@ class SubscriptionRepository {
           .doc(cleanCode)
           .get();
 
-      print('📄 نتيجة البحث: exists=${snapshot.exists}');
-
       if (!snapshot.exists) {
         return null;
       }
-
-      final data = snapshot.data()!;
-      print('📊 بيانات الكود: $data');
 
       return SubscriptionCodeModel.fromFirestore(snapshot);
     } catch (e) {
@@ -215,9 +212,6 @@ class SubscriptionRepository {
     required String uid,
     required SubscriptionCodeModel codeModel,
   }) async {
-    print('🔄 بدء عملية التفعيل للمستخدم: $uid');
-    print('📦 الكود: ${codeModel.code}, id: ${codeModel.id}');
-
     await _firestore.runTransaction((transaction) async {
       final codeRef = _firestore
           .collection('subscription_codes')
@@ -226,14 +220,11 @@ class SubscriptionRepository {
 
       // 1. قراءة الكود داخل Transaction
       final codeSnap = await transaction.get(codeRef);
-      print('📄 حالة الكود في Transaction: exists=${codeSnap.exists}');
-
       if (!codeSnap.exists) {
         throw Exception("كود الاشتراك غير موجود.");
       }
 
       final codeData = codeSnap.data()!;
-      print('📊 الكود: used=${codeData['used']}, usedBy=${codeData['usedBy']}');
 
       if (codeData['used'] == true) {
         throw Exception("هذا الكود تم استخدامه من قبل بالفعل.");
@@ -256,12 +247,10 @@ class SubscriptionRepository {
       final userData = userSnap.data();
       if (userData != null && userData['subscription'] != null) {
         final currentSub = SubscriptionModel.fromMap(userData['subscription']);
-        print('📅 الاشتراك الحالي: endDate=${currentSub.endDate}');
 
         if (currentSub.endDate.isAfter(now)) {
           endDate = currentSub.endDate.add(Duration(days: daysToAdd));
           startDate = currentSub.startDate;
-          print('📅 تم تمديد الاشتراك إلى: $endDate');
         }
       }
 
@@ -274,20 +263,19 @@ class SubscriptionRepository {
         maxAssistants: codeModel.maxAssistants,
       );
 
-      print('💾 تحديث بيانات المستخدم...');
       transaction.update(userRef, {
         'maxAssistants': codeModel.maxAssistants,
+        'redeemedCode': codeModel.id.isNotEmpty
+            ? codeModel.id
+            : codeModel.code.toUpperCase(),
         'subscription': updatedSubscription.toMap(),
       });
 
-      print('💾 تحديث الكود إلى used=true...');
       transaction.update(codeRef, {
         'used': true,
         'usedBy': uid,
-        'usedAt': Timestamp.fromDate(now),
+        'usedAt': FieldValue.serverTimestamp(),
       });
-
-      print('✅ تمت عملية التفعيل بنجاح');
     });
   }
 

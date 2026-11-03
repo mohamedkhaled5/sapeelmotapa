@@ -29,6 +29,109 @@ service cloud.firestore {
         && myProfile().role == 'admin';
     }
 
+    function hasValidSubscriptionCodeForTeacher(uid, userData) {
+      let codeId = userData.get('redeemedCode', '');
+      let codePath = /databases/$(database)/documents/subscription_codes/$(codeId);
+      let code = getAfter(codePath).data;
+      let subscription = userData.get('subscription', {});
+
+      return codeId is string
+        && existsAfter(codePath)
+        && code.get('used', false) == true
+        && code.get('usedBy', '') == uid
+        && subscription is map
+        && subscription.keys().hasOnly([
+          'active',
+          'plan',
+          'startDate',
+          'endDate',
+          'maxAssistants'
+        ])
+        && subscription.get('active', false) == true
+        && subscription.get('plan', '') == code.get('plan', '')
+        && subscription.get('maxAssistants', -1) == code.get('maxAssistants', -2)
+        && userData.get('maxAssistants', -1) == code.get('maxAssistants', -2)
+        && subscription.get('startDate', null) is timestamp
+        && subscription.get('startDate', null)
+          <= request.time + duration.value(5, 'm')
+        && subscription.get('endDate', null) is timestamp
+        && subscription.get('endDate', null) > request.time
+        && code.get('durationDays', 0) is int
+        && code.get('durationDays', 0) > 0
+        && (subscription.get('endDate', null) - subscription.get('startDate', null)).seconds()
+          == code.get('durationDays', 0) * 86400
+        && (subscription.get('endDate', null) - subscription.get('startDate', null)).nanos() == 0;
+    }
+
+    function isSubscriptionCodeRedemption(codeId) {
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      let user = getAfter(userPath).data;
+      let subscription = user.get('subscription', {});
+
+      return isSignedIn()
+        && resource.data.get('used', false) == false
+        && request.resource.data.get('used', false) == true
+        && request.resource.data.get('usedBy', '') == request.auth.uid
+        && request.resource.data.get('usedAt', null) == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['used', 'usedBy', 'usedAt'])
+        && user.get('role', '') == 'teacher'
+        && user.get('redeemedCode', '') == codeId
+        && subscription is map
+        && subscription.get('plan', '') == resource.data.get('plan', '')
+        && subscription.get('maxAssistants', -1) == resource.data.get('maxAssistants', -2)
+        && user.get('maxAssistants', -1) == resource.data.get('maxAssistants', -2)
+        && subscription.get('active', false) == true;
+    }
+
+    function isSubscriptionCodeUserUpdate(uid) {
+      let codeId = request.resource.data.get('redeemedCode', '');
+      let codePath = /databases/$(database)/documents/subscription_codes/$(codeId);
+      let code = getAfter(codePath).data;
+      let subscription = request.resource.data.get('subscription', {});
+      let oldSubscriptionValue = resource.data.get('subscription', {});
+      let oldSubscription = oldSubscriptionValue is map ? oldSubscriptionValue : {};
+      let oldEndDate = oldSubscription.get('endDate', null);
+
+      return request.auth.uid == uid
+        && resource.data.get('role', '') == 'teacher'
+        && request.resource.data.get('role', '') == 'teacher'
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['maxAssistants', 'subscription', 'redeemedCode'])
+        && codeId is string
+        && existsAfter(codePath)
+        && code.get('used', false) == true
+        && code.get('usedBy', '') == uid
+        && code.get('usedAt', null) == request.time
+        && code.get('durationDays', 0) is int
+        && code.get('durationDays', 0) > 0
+        && subscription is map
+        && subscription.get('active', false) == true
+        && subscription.get('plan', '') == code.get('plan', '')
+        && subscription.get('maxAssistants', -1) == code.get('maxAssistants', -2)
+        && request.resource.data.get('maxAssistants', -1) == code.get('maxAssistants', -2)
+        && subscription.get('startDate', null) is timestamp
+        && subscription.get('endDate', null) is timestamp
+        && subscription.get('endDate', null) > request.time
+        && (
+          (
+            oldEndDate is timestamp
+            && oldEndDate > request.time
+            && subscription.get('startDate', null) == oldSubscription.get('startDate', null)
+            && subscription.get('endDate', null)
+              == oldEndDate + duration.value(code.get('durationDays', 0), 'd')
+          )
+          || (
+            (oldEndDate == null || oldEndDate <= request.time)
+            && subscription.get('startDate', null)
+              <= request.time + duration.value(5, 'm')
+            && (subscription.get('endDate', null) - subscription.get('startDate', null)).seconds()
+              == code.get('durationDays', 0) * 86400
+            && (subscription.get('endDate', null) - subscription.get('startDate', null)).nanos() == 0
+          )
+        );
+    }
+
     function isApprovedAssistantOf(teacherId) {
       return isSignedIn()
         && myProfileExists()
@@ -174,6 +277,22 @@ service cloud.firestore {
             && request.resource.data.createdAt == request.time
           )
           || (
+            request.resource.data.role == 'teacher'
+            && request.resource.data.keys().hasOnly([
+              'uid',
+              'name',
+              'email',
+              'role',
+              'createdAt',
+              'inviteCode',
+              'redeemedCode',
+              'maxAssistants',
+              'subscription'
+            ])
+            && request.resource.data.createdAt == request.time
+            && hasValidSubscriptionCodeForTeacher(uid, request.resource.data)
+          )
+          || (
             request.resource.data.role == 'assistant'
             && request.resource.data.status == 'pending'
             && request.resource.data.keys().hasOnly([
@@ -207,6 +326,7 @@ service cloud.firestore {
           request.auth.uid == uid
           && onlyFieldsChanged(['name', 'photoUrl', 'inviteCode'])
         )
+        || isSubscriptionCodeUserUpdate(uid)
         || (
           request.auth.uid == uid
           && resource.data.role == 'assistant'
@@ -400,11 +520,11 @@ service cloud.firestore {
     // ================================================================
     match /subscription_codes/{codeId} {
 
-      allow get: if isAdmin();
+      allow get: if isSignedIn();
 
       allow list: if isAdmin();
 
-      allow update: if isAdmin();
+      allow update: if isAdmin() || isSubscriptionCodeRedemption(codeId);
 
       allow create, delete: if isAdmin();
     }

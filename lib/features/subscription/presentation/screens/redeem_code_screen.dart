@@ -42,6 +42,7 @@ class _RedeemCodeScreenState extends State<RedeemCodeScreen> {
 
   Future<void> _handleRedeem() async {
     final code = _codeController.text.trim();
+    var operation = 'قراءة بيانات حساب المدرس';
 
     setState(() {
       _errorMessage = null;
@@ -70,13 +71,10 @@ class _RedeemCodeScreenState extends State<RedeemCodeScreen> {
           .doc(user.uid)
           .get();
 
-      print('🔑 UID المستخدم الحالي: ${user.uid}');
-      print('📧 إيميله: ${user.email}');
-
       if (!userDoc.exists) {
-        print('❌ مستند users/${user.uid} مش موجود في Firestore!');
+        print('❌ مستند حساب المدرس غير موجود في Firestore.');
         throw Exception(
-          'بيانات المستخدم غير موجودة في Firestore (UID: ${user.uid}). '
+          'بيانات المستخدم غير موجودة في Firestore. '
           'لو هذا الحساب قديم، ممكن يكون متكاملش. تواصل مع الإدارة.',
         );
       }
@@ -85,7 +83,6 @@ class _RedeemCodeScreenState extends State<RedeemCodeScreen> {
       final role = userData['role'] as String? ?? '';
 
       print('👤 دور المستخدم: $role');
-      print('📊 كل بيانات users/${user.uid}: $userData');
 
       if (role != 'teacher' && role != 'admin') {
         throw Exception(
@@ -93,7 +90,8 @@ class _RedeemCodeScreenState extends State<RedeemCodeScreen> {
         );
       }
 
-      print('🚀 قبل استدعاء redeemCode للكود: $code');
+      operation = 'قراءة كود الاشتراك وتفعيله';
+      print('🚀 بدء قراءة كود الاشتراك وتفعيله.');
       await _subscriptionService.redeemCode(uid: user.uid, inputCode: code);
       print('✅ بعد استدعاء redeemCode — كل حاجة سليمة');
 
@@ -125,13 +123,15 @@ class _RedeemCodeScreenState extends State<RedeemCodeScreen> {
       String rawMsg = e.toString();
       String errorMsg = rawMsg.replaceAll('Exception: ', '');
 
-      if (rawMsg.toLowerCase().contains('permission-denied') ||
+      if (e is FirebaseException) {
+        errorMsg = 'فشل $operation (Firestore: ${e.code}).';
+        if (e.message != null && e.message!.isNotEmpty) {
+          errorMsg = '$errorMsg\n${e.message}';
+        }
+      } else if (rawMsg.toLowerCase().contains('permission-denied') ||
           rawMsg.toLowerCase().contains('firestore: permission') ||
           rawMsg.contains('PERMISSION_DENIED')) {
-        errorMsg =
-            '🚫 حصل Permission Denied من Firestore Rules!\n'
-            'أغلب سبب: قاعدة users/{uid} deny update لـ subscription/maxAssistants.\n'
-            'أو لازم تحدّث قواعد Firestore بالنسخة الجديدة.';
+        errorMsg = 'فشل $operation بسبب صلاحيات Firestore.\n$rawMsg';
       } else if (errorMsg.contains('غير موجود') ||
           errorMsg.contains('not found')) {
         errorMsg = '❌ الكود غير صحيح، تأكد من كتابته بشكل صحيح';
