@@ -1,7 +1,7 @@
 // lib/features/subscription/presentation/screens/subscription_expired_screen.dart
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
+import 'package:seba/features/auth/auth_service.dart';
 
 class SubscriptionExpiredScreen extends StatelessWidget {
   final DateTime? endDate;
@@ -39,7 +39,7 @@ class SubscriptionExpiredScreen extends StatelessWidget {
                 width: double.infinity,
                 child: ElevatedButton.icon(
                   onPressed: () async {
-                    await FirebaseAuth.instance.signOut();
+                    await AuthService().logout();
                   },
                   icon: const Icon(Icons.logout),
                   label: const Text('تسجيل الخروج'),

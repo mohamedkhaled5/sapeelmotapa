@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:seba/features/subscription/presentation/screens/subscription_expired_screen.dart';
 import 'package:seba/features/subscription/subscription_dependencies.dart';
 import 'package:seba/screens/home/group_screens/groups_display_screen.dart';
@@ -27,12 +26,12 @@ class _HomePageScreenState extends State<HomePageScreen> {
     _subscriptionTimer = Timer.periodic(const Duration(seconds: 5), (
       timer,
     ) async {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) return;
-
       try {
+        final account = await _subscriptionService.getCurrentAccount();
+        if (account == null) return;
+
         final subscription = await _subscriptionService.getSubscription(
-          user.uid,
+          account.uid,
         );
         if (subscription != null && !subscription.isValid) {
           timer.cancel();
