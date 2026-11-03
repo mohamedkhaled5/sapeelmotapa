@@ -1,8 +1,7 @@
 // ================== طلبات الانضمام المعلّقة ==================
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:seba/features/auth/auth_service.dart';
-import 'package:seba/model/user_model.dart';
+import 'package:seba/features/auth/domain/entities/registered_user.dart';
 
 class PendingJoiningRequests extends StatefulWidget {
   const PendingJoiningRequests({super.key, required this.teacherId});
@@ -144,12 +143,12 @@ class _PendingJoiningRequestsState extends State<PendingJoiningRequests> {
 
           const SizedBox(height: 18),
 
-          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          StreamBuilder<List<RegisteredUser>>(
             stream: _authService.pendingAssistantsStream(widget.teacherId),
             builder: (context, snapshot) {
-              final docs = snapshot.data?.docs ?? [];
+              final assistants = snapshot.data ?? [];
 
-              if (docs.isEmpty) {
+              if (assistants.isEmpty) {
                 return Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(vertical: 30),
@@ -181,9 +180,7 @@ class _PendingJoiningRequestsState extends State<PendingJoiningRequests> {
               }
 
               return Column(
-                children: docs.map((doc) {
-                  final assistant = UserModel.fromFirestore(doc);
-
+                children: assistants.map((assistant) {
                   return Container(
                     margin: const EdgeInsets.only(bottom: 12),
                     padding: const EdgeInsets.all(14),

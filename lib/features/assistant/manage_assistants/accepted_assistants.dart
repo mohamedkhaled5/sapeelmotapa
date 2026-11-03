@@ -1,11 +1,8 @@
 // ================== المساعدون المقبولون ==================
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:seba/features/assistant/manage_assistants/assistant_permissions.dart';
 import 'package:seba/features/auth/auth_service.dart';
-import 'package:seba/model/user_model.dart';
-
-
+import 'package:seba/features/auth/domain/entities/registered_user.dart';
 
 class AcceptedAssistants extends StatefulWidget {
   const AcceptedAssistants({super.key, required this.teacherId});
@@ -17,7 +14,7 @@ class AcceptedAssistants extends StatefulWidget {
 class _AcceptedAssistantsState extends State<AcceptedAssistants> {
   final _authService = AuthService();
 
-  Future<void> _editPermissions(UserModel assistant) async {
+  Future<void> _editPermissions(RegisteredUser assistant) async {
     final updated = await showModalBottomSheet<Map<String, bool>>(
       context: context,
       isScrollControlled: true,
@@ -78,12 +75,12 @@ class _AcceptedAssistantsState extends State<AcceptedAssistants> {
 
           const SizedBox(height: 18),
 
-          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          StreamBuilder<List<RegisteredUser>>(
             stream: _authService.approvedAssistantsStream(widget.teacherId),
             builder: (context, snapshot) {
-              final docs = snapshot.data?.docs ?? [];
+              final assistants = snapshot.data ?? [];
 
-              if (docs.isEmpty) {
+              if (assistants.isEmpty) {
                 return Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(vertical: 30),
@@ -115,9 +112,7 @@ class _AcceptedAssistantsState extends State<AcceptedAssistants> {
               }
 
               return Column(
-                children: docs.map((doc) {
-                  final assistant = UserModel.fromFirestore(doc);
-
+                children: assistants.map((assistant) {
                   final activeCount = assistant.permissions.values
                       .where((v) => v)
                       .length;

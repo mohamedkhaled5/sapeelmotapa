@@ -1,6 +1,6 @@
 //شيت سفلي بسيط لتعديل صلاحيات مساعد معين بسويتشات On/Off.
 import 'package:flutter/material.dart';
-import 'package:seba/model/user_model.dart';
+import 'package:seba/features/auth/domain/entities/registered_user.dart';
 
 const _kNavy = Color(0xFF16213E);
 const _kPageBg = Color(0xFFF6F8FB);
@@ -12,7 +12,7 @@ const _kDanger = Color(0xFFD1483F);
 class PermissionsEditorSheet extends StatefulWidget {
   const PermissionsEditorSheet({super.key, required this.assistant});
 
-  final UserModel assistant;
+  final RegisteredUser assistant;
 
   @override
   State<PermissionsEditorSheet> createState() => _PermissionsEditorSheetState();

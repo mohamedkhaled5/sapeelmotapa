@@ -1,57 +1,38 @@
-import 'dart:math';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:seba/features/auth/domain/entities/registered_user.dart';
 import 'package:seba/features/auth/domain/exceptions/email_verification_required_exception.dart';
 import 'package:seba/features/auth/domain/repositories/authentication_repository.dart';
+import 'package:seba/features/auth/data/repositories/firebase_invite_code_store.dart';
 import 'package:seba/model/user_model.dart';
 
 class FirebaseAuthenticationRepository implements AuthenticationRepository {
   FirebaseAuthenticationRepository({
     FirebaseAuth? auth,
     FirebaseFirestore? firestore,
+    GoogleSignIn? googleSignIn,
   }) : _auth = auth ?? FirebaseAuth.instance,
-       _firestore = firestore ?? FirebaseFirestore.instance;
+       _firestore = firestore ?? FirebaseFirestore.instance,
+       _googleSignIn = googleSignIn ?? GoogleSignIn.instance,
+       _inviteCodeStore = FirebaseInviteCodeStore(firestore: firestore);
 
   final FirebaseAuth _auth;
   final FirebaseFirestore _firestore;
+  final GoogleSignIn _googleSignIn;
+  final FirebaseInviteCodeStore _inviteCodeStore;
+  bool _googleSignInInitialized = false;
 
   CollectionReference<Map<String, dynamic>> get _usersCollection =>
       _firestore.collection('users');
 
-  CollectionReference<Map<String, dynamic>> get _inviteCodesCollection =>
-      _firestore.collection('inviteCodes');
-
-  Future<String> _generateUniqueInviteCode(String teacherUid) async {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    final random = Random();
-
-    while (true) {
-      final code = List.generate(
-        6,
-        (_) => chars[random.nextInt(chars.length)],
-      ).join();
-
-      try {
-        await _inviteCodesCollection.doc(code).set({'teacherId': teacherUid});
-        return code;
-      } on FirebaseException catch (e) {
-        if (e.code != 'permission-denied') rethrow;
-      }
-    }
-  }
-
-  Future<String> _resolveTeacherIdByInviteCode(String inviteCode) async {
-    final doc = await _inviteCodesCollection
-        .doc(inviteCode.trim().toUpperCase())
-        .get();
-
-    if (!doc.exists) {
-      throw Exception('كود المدرس غير صحيح');
-    }
-
-    return doc.data()!['teacherId'] as String;
+  Future<void> _ensureGoogleSignInInitialized() async {
+    if (_googleSignInInitialized) return;
+    await _googleSignIn.initialize(
+      serverClientId:
+          '552968748586-0um2u05jt9fd4udu0plguciipla0deii.apps.googleusercontent.com',
+    );
+    _googleSignInInitialized = true;
   }
 
   @override
@@ -69,7 +50,7 @@ class FirebaseAuthenticationRepository implements AuthenticationRepository {
     final uid = firebaseUser.uid;
     await firebaseUser.updateDisplayName(name);
 
-    final inviteCode = await _generateUniqueInviteCode(uid);
+    final inviteCode = await _inviteCodeStore.generateUniqueCode(uid);
     final userModel = UserModel(
       uid: uid,
       name: name,
@@ -98,7 +79,7 @@ class FirebaseAuthenticationRepository implements AuthenticationRepository {
     required String password,
     required String inviteCode,
   }) async {
-    final teacherId = await _resolveTeacherIdByInviteCode(inviteCode);
+    final teacherId = await _inviteCodeStore.resolveTeacherId(inviteCode);
     final credential = await _auth.createUserWithEmailAndPassword(
       email: email.trim(),
       password: password,
@@ -131,6 +112,51 @@ class FirebaseAuthenticationRepository implements AuthenticationRepository {
       status: 'pending',
       permissions: kDefaultAssistantPermissions,
     );
+  }
+
+  @override
+  Future<void> signInWithGoogle() async {
+    await _ensureGoogleSignInInitialized();
+
+    final GoogleSignInAccount googleUser;
+    try {
+      googleUser = await _googleSignIn.authenticate();
+    } on GoogleSignInException catch (e) {
+      print('❌ Google SignIn error: ${e.code} - ${e.description}');
+      rethrow;
+    }
+
+    final idToken = googleUser.authentication.idToken;
+    final authorization = await googleUser.authorizationClient
+        .authorizationForScopes(['email']);
+
+    final credential = GoogleAuthProvider.credential(
+      idToken: idToken,
+      accessToken: authorization?.accessToken,
+    );
+
+    final userCredential = await _auth.signInWithCredential(credential);
+    final user = userCredential.user!;
+    final userRef = _usersCollection.doc(user.uid);
+    final userSnapshot = await userRef.get();
+
+    if (!userSnapshot.exists) {
+      final inviteCode = await _inviteCodeStore.generateUniqueCode(user.uid);
+      final userModel = UserModel(
+        uid: user.uid,
+        name: user.displayName ?? '',
+        email: user.email ?? '',
+        role: 'teacher',
+        inviteCode: inviteCode,
+      );
+      await userRef.set(userModel.toJson());
+    }
+  }
+
+  @override
+  Future<void> signOutGoogle() async {
+    await _ensureGoogleSignInInitialized();
+    await _googleSignIn.signOut();
   }
 
   @override

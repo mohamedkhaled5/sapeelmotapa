@@ -1,12 +1,10 @@
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:seba/features/assistant/app_session.dart';
-import 'package:seba/features/auth/data/repositories/firebase_authentication_repository.dart';
 import 'package:seba/features/auth/auth_dependencies.dart';
+import 'package:seba/features/auth/domain/entities/registered_user.dart';
 import 'package:seba/model/user_model.dart';
 import 'dart:io';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
@@ -16,20 +14,6 @@ export 'package:seba/features/auth/domain/exceptions/email_verification_required
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseAuthenticationRepository _authenticationRepository =
-      FirebaseAuthenticationRepository();
-
-  final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
-  bool _googleSignInInitialized = false;
-
-  Future<void> _ensureGoogleSignInInitialized() async {
-    if (_googleSignInInitialized) return;
-    await _googleSignIn.initialize(
-      serverClientId:
-          '552968748586-0um2u05jt9fd4udu0plguciipla0deii.apps.googleusercontent.com',
-    );
-    _googleSignInInitialized = true;
-  }
 
   // uploadProfileImage=====================
   /// رفع صورة شخصية جديدة للمستخدم وتحديث رابطها في Firestore و FirebaseAuth
@@ -78,50 +62,6 @@ class AuthService {
   CollectionReference<Map<String, dynamic>> get _usersCollection =>
       _firestore.collection('users');
 
-  // ================== توليد كود دعوة فريد ==================
-  CollectionReference<Map<String, dynamic>> get _inviteCodesCollection =>
-      _firestore.collection('inviteCodes');
-
-  /// بتحاول تكتب مستند inviteCodes/{code} مباشرة. لو الكود مأخوذ بالفعل،
-  /// قواعد Firestore هترفض الكتابة (لأن العملية بتتصنّف "update" على
-  /// مستند موجود، والـ update ممنوع تمامًا لمجموعة inviteCodes) فبنجرب
-  /// كود تاني. الفرادة هنا مضمونة من Firestore نفسه، مش من فحص قبل
-  /// الإنشاء زي الطريقة القديمة (اللي كانت فيها احتمال تضارب نادر).
-  Future<String> _generateUniqueInviteCode({String? targetTeacherUid}) async {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // بدون أحرف ملتبسة
-    final random = Random();
-    final uid = targetTeacherUid ?? _auth.currentUser!.uid;
-
-    while (true) {
-      final code = List.generate(
-        6,
-        (_) => chars[random.nextInt(chars.length)],
-      ).join();
-
-      try {
-        await _inviteCodesCollection.doc(code).set({'teacherId': uid});
-        return code;
-      } on FirebaseException catch (e) {
-        if (e.code == 'permission-denied') {
-          continue; // الكود مأخوذ بالفعل - جرب كود تاني
-        }
-        rethrow;
-      }
-    }
-  }
-
-  Future<String> _resolveTeacherIdByInviteCode(String inviteCode) async {
-    final doc = await _inviteCodesCollection
-        .doc(inviteCode.trim().toUpperCase())
-        .get();
-
-    if (!doc.exists) {
-      throw Exception('كود المدرس غير صحيح');
-    }
-
-    return doc.data()!['teacherId'] as String;
-  }
-
   // ================== تسجيل حساب مدرس (إيميل/باسورد) ==================
   Future<UserModel> registerTeacher({
     required String name,
@@ -167,14 +107,14 @@ class AuthService {
   }
 
   Future<void> login({required String email, required String password}) async {
-    return _authenticationRepository.login(email: email, password: password);
+    return AuthDependencies.login(email: email, password: password);
   }
 
   Future<void> resendVerificationEmail({
     required String email,
     required String password,
   }) async {
-    return _authenticationRepository.resendVerificationEmail(
+    return AuthDependencies.resendVerificationEmail(
       email: email,
       password: password,
     );
@@ -185,47 +125,11 @@ class AuthService {
   /// المساعد لازم يسجل بالإيميل وكلمة المرور فقط عشان يقدر يدخل كود
   /// المدرس أثناء التسجيل - جوجل مفيهوش خطوة زي دي.
   Future<void> signInWithGoogle() async {
-    await _ensureGoogleSignInInitialized();
-
-    GoogleSignInAccount googleUser;
-    try {
-      googleUser = await _googleSignIn.authenticate();
-    } on GoogleSignInException catch (e) {
-      print('❌ Google SignIn error: ${e.code} - ${e.description}');
-      rethrow; // ⬅️ أو ارمِ استثناء واضح
-    }
-
-    final idToken = googleUser.authentication.idToken;
-    final authorization = await googleUser.authorizationClient
-        .authorizationForScopes(['email']);
-
-    final credential = GoogleAuthProvider.credential(
-      idToken: idToken,
-      accessToken: authorization?.accessToken,
-    );
-
-    final userCredential = await _auth.signInWithCredential(credential);
-    final user = userCredential.user!;
-
-    final docRef = _usersCollection.doc(user.uid);
-    final doc = await docRef.get();
-
-    if (!doc.exists) {
-      final inviteCode = await _generateUniqueInviteCode();
-      final userModel = UserModel(
-        uid: user.uid,
-        name: user.displayName ?? '',
-        email: user.email ?? '',
-        photoUrl: user.photoURL ?? '', // 👈 التقاط صورة جوجل تلقائياً هنا
-        role: 'teacher',
-        inviteCode: inviteCode,
-      );
-      await docRef.set(userModel.toJson());
-    }
+    return AuthDependencies.signInWithGoogle();
   }
 
   Future<void> resetPassword(String email) async {
-    return _authenticationRepository.resetPassword(email);
+    return AuthDependencies.resetPassword(email);
   }
 
   Future<void> logout() async {
@@ -233,8 +137,7 @@ class AuthService {
     AppSession.clear();
 
     try {
-      await _ensureGoogleSignInInitialized();
-      await _googleSignIn.signOut();
+      await AuthDependencies.signOutGoogle();
     } catch (_) {
       // تجاهل: المستخدم أصلاً خرج من Firebase بنجاح، وده الأهم.
     }
@@ -275,44 +178,16 @@ class AuthService {
   ///    الناقص بدل ما تولّد كود جديد بالغلط (Migration ذاتي).
   /// 3) حساب متظبط بالكامل -> ترجع الكود زي ما هو.
   Future<String> ensureInviteCode(String teacherUid) async {
-    final doc = await _usersCollection.doc(teacherUid).get();
-    final existingCode = doc.data()?['inviteCode'] as String?;
-
-    if (existingCode != null && existingCode.isNotEmpty) {
-      final codeDoc = await _inviteCodesCollection.doc(existingCode).get();
-      if (!codeDoc.exists) {
-        await _inviteCodesCollection.doc(existingCode).set({
-          'teacherId': teacherUid,
-        });
-      }
-      return existingCode;
-    }
-
-    // تمرير teacherUid لضمان توليد الكود للمدرس الصحيح
-    final newCode = await _generateUniqueInviteCode(
-      targetTeacherUid: teacherUid,
-    );
-    await _usersCollection.doc(teacherUid).update({'inviteCode': newCode});
-    return newCode;
+    return AuthDependencies.ensureInviteCode(teacherUid);
   }
 
   // ================== إدارة المساعدين (المدرس فقط) ==================
-  Stream<QuerySnapshot<Map<String, dynamic>>> pendingAssistantsStream(
-    String teacherId,
-  ) {
-    return _usersCollection
-        .where('teacherId', isEqualTo: teacherId)
-        .where('status', isEqualTo: 'pending')
-        .snapshots();
+  Stream<List<RegisteredUser>> pendingAssistantsStream(String teacherId) {
+    return AuthDependencies.watchPendingAssistants(teacherId);
   }
 
-  Stream<QuerySnapshot<Map<String, dynamic>>> approvedAssistantsStream(
-    String teacherId,
-  ) {
-    return _usersCollection
-        .where('teacherId', isEqualTo: teacherId)
-        .where('status', isEqualTo: 'approved')
-        .snapshots();
+  Stream<List<RegisteredUser>> approvedAssistantsStream(String teacherId) {
+    return AuthDependencies.watchApprovedAssistants(teacherId);
   }
 
   /// عند القبول، بنعيد ضبط الصلاحيات للقيم الافتراضية الآمنة صراحة -
@@ -321,65 +196,42 @@ class AuthService {
   /// يقدر يرفعها يدويًا من شاشة تعديل الصلاحيات لو حابب.
   // في auth_service.dart عند موافقة المدرس على طلب المساعد
   Future<void> approveAssistant(String assistantUid, String teacherUid) async {
-    // 1. إذا كان المستخدم الحالي Admin، نتجاوز فحص الحد الأقصى للمساعدين فوراً
-    if (!AppSession.isAdmin) {
-      // جلب الحد الأقصى للمدرس
-      final teacherDoc = await _usersCollection.doc(teacherUid).get();
-      final maxAssistants = teacherDoc.data()?['maxAssistants'] ?? 2;
-
-      // حساب عدد المساعدين النشطين للمدرس
-      final approvedSnap = await _usersCollection
-          .where('teacherId', isEqualTo: teacherUid)
-          .where('status', isEqualTo: 'approved')
-          .get();
-
-      if (approvedSnap.docs.length >= maxAssistants) {
-        throw Exception(
-          'وصلت للحد الأقصى المسموح به من المساعدين ($maxAssistants). يُرجى ترقية اشتراكك.',
-        );
-      }
-    }
-
-    // 2. قبول المساعد وتعيين الصلاحيات الافتراضية
-    await _usersCollection.doc(assistantUid).update({
-      'status': 'approved',
-      'permissions': kDefaultAssistantPermissions,
-    });
+    await AuthDependencies.approveAssistant(
+      assistantUid: assistantUid,
+      teacherUid: teacherUid,
+      bypassAssistantLimit: AppSession.isAdmin,
+    );
   }
 
   Future<void> rejectAssistant(String assistantUid) async {
-    await _usersCollection.doc(assistantUid).update({'status': 'rejected'});
+    return AuthDependencies.rejectAssistant(assistantUid);
   }
 
   /// إزالة مساعد من فريق المدرس. بنحط status = 'removed' بوضوح (مش
   /// بنمسحها خالص)، عشان المساعد يوصله واضح إنه اتشال ومحتاج يبعت طلب
   /// جديد، بدل ما تفضل الحالة null وتتفسر غلط كـ "لسه في الانتظار".
   Future<void> removeAssistant(String assistantUid) async {
-    await _usersCollection.doc(assistantUid).update({
-      'status': 'removed',
-      'teacherId': FieldValue.delete(),
-    });
+    return AuthDependencies.removeAssistant(assistantUid);
   }
 
   /// يُستخدم لما مساعد مرفوض أو مُزال يحب يبعت طلب انضمام جديد بكود
   /// (لنفس المدرس أو لمدرس تاني) من غير ما يحتاج يعمل حساب جديد.
   Future<void> resubmitJoinRequest({required String inviteCode}) async {
     final uid = _auth.currentUser!.uid;
-    final teacherId = await _resolveTeacherIdByInviteCode(inviteCode);
-
-    await _usersCollection.doc(uid).update({
-      'teacherId': teacherId,
-      'status': 'pending',
-    });
+    return AuthDependencies.resubmitJoinRequest(
+      uid: uid,
+      inviteCode: inviteCode,
+    );
   }
 
   Future<void> updateAssistantPermissions(
     String assistantUid,
     Map<String, bool> permissions,
   ) async {
-    await _usersCollection.doc(assistantUid).update({
-      'permissions': permissions,
-    });
+    return AuthDependencies.updateAssistantPermissions(
+      assistantUid,
+      permissions,
+    );
   }
 
   /// إلغاء ارتباط المساعد بالمدرس الحالي وتحويل حالته إلى removed ليتمكن من إدخال كود جديد
@@ -387,10 +239,6 @@ class AuthService {
     final uid = _auth.currentUser?.uid;
     if (uid == null) return;
 
-    await _usersCollection.doc(uid).update({
-      'status': 'removed',
-      'teacherId': FieldValue.delete(),
-      'permissions': {},
-    });
+    return AuthDependencies.unlinkFromTeacher(uid);
   }
 }

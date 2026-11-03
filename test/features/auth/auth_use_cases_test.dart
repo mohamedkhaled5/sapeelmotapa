@@ -6,6 +6,8 @@ import 'package:seba/features/auth/domain/usecases/register_assistant_use_case.d
 import 'package:seba/features/auth/domain/usecases/register_teacher_use_case.dart';
 import 'package:seba/features/auth/domain/usecases/resend_verification_email_use_case.dart';
 import 'package:seba/features/auth/domain/usecases/reset_password_use_case.dart';
+import 'package:seba/features/auth/domain/usecases/sign_in_with_google_use_case.dart';
+import 'package:seba/features/auth/domain/usecases/sign_out_google_use_case.dart';
 
 void main() {
   test('teacher registration use case forwards registration details', () async {
@@ -33,6 +35,22 @@ void main() {
 
     expect(repository.registrationInviteCode, 'ABCD12');
     expect(user.role, 'assistant');
+  });
+
+  test('Google sign-in use case delegates to repository', () async {
+    final repository = _FakeAuthenticationRepository();
+
+    await SignInWithGoogleUseCase(repository).call();
+
+    expect(repository.googleSignInCalled, isTrue);
+  });
+
+  test('Google sign-out use case delegates to repository', () async {
+    final repository = _FakeAuthenticationRepository();
+
+    await SignOutGoogleUseCase(repository).call();
+
+    expect(repository.googleSignOutCalled, isTrue);
   });
 
   test('login use case forwards credentials to the repository', () async {
@@ -82,6 +100,8 @@ class _FakeAuthenticationRepository implements AuthenticationRepository {
   String? verificationEmail;
   String? verificationPassword;
   String? resetEmail;
+  bool googleSignInCalled = false;
+  bool googleSignOutCalled = false;
 
   @override
   Future<RegisteredUser> registerTeacher({
@@ -123,6 +143,16 @@ class _FakeAuthenticationRepository implements AuthenticationRepository {
   Future<void> login({required String email, required String password}) async {
     loginEmail = email;
     loginPassword = password;
+  }
+
+  @override
+  Future<void> signInWithGoogle() async {
+    googleSignInCalled = true;
+  }
+
+  @override
+  Future<void> signOutGoogle() async {
+    googleSignOutCalled = true;
   }
 
   @override

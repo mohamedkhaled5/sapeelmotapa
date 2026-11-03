@@ -14,6 +14,10 @@ abstract interface class AuthenticationRepository {
     required String inviteCode,
   });
 
+  Future<void> signInWithGoogle();
+
+  Future<void> signOutGoogle();
+
   Future<void> login({required String email, required String password});
 
   Future<void> resendVerificationEmail({
