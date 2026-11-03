@@ -1,10 +1,40 @@
+import 'package:seba/features/auth/domain/entities/registered_user.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seba/features/auth/domain/repositories/authentication_repository.dart';
 import 'package:seba/features/auth/domain/usecases/login_use_case.dart';
+import 'package:seba/features/auth/domain/usecases/register_assistant_use_case.dart';
+import 'package:seba/features/auth/domain/usecases/register_teacher_use_case.dart';
 import 'package:seba/features/auth/domain/usecases/resend_verification_email_use_case.dart';
 import 'package:seba/features/auth/domain/usecases/reset_password_use_case.dart';
 
 void main() {
+  test('teacher registration use case forwards registration details', () async {
+    final repository = _FakeAuthenticationRepository();
+
+    final user = await RegisterTeacherUseCase(
+      repository,
+    ).call(name: 'Teacher', email: ' teacher@example.com ', password: 'secret');
+
+    expect(repository.registrationName, 'Teacher');
+    expect(repository.registrationEmail, ' teacher@example.com ');
+    expect(repository.registrationPassword, 'secret');
+    expect(user.role, 'teacher');
+  });
+
+  test('assistant registration use case forwards invite code', () async {
+    final repository = _FakeAuthenticationRepository();
+
+    final user = await RegisterAssistantUseCase(repository).call(
+      name: 'Assistant',
+      email: 'assistant@example.com',
+      password: 'secret',
+      inviteCode: 'ABCD12',
+    );
+
+    expect(repository.registrationInviteCode, 'ABCD12');
+    expect(user.role, 'assistant');
+  });
+
   test('login use case forwards credentials to the repository', () async {
     final repository = _FakeAuthenticationRepository();
 
@@ -43,11 +73,51 @@ void main() {
 }
 
 class _FakeAuthenticationRepository implements AuthenticationRepository {
+  String? registrationName;
+  String? registrationEmail;
+  String? registrationPassword;
+  String? registrationInviteCode;
   String? loginEmail;
   String? loginPassword;
   String? verificationEmail;
   String? verificationPassword;
   String? resetEmail;
+
+  @override
+  Future<RegisteredUser> registerTeacher({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    registrationName = name;
+    registrationEmail = email;
+    registrationPassword = password;
+    return RegisteredUser(
+      uid: 'teacher-id',
+      name: name,
+      email: email,
+      role: 'teacher',
+    );
+  }
+
+  @override
+  Future<RegisteredUser> registerAssistant({
+    required String name,
+    required String email,
+    required String password,
+    required String inviteCode,
+  }) async {
+    registrationName = name;
+    registrationEmail = email;
+    registrationPassword = password;
+    registrationInviteCode = inviteCode;
+    return RegisteredUser(
+      uid: 'assistant-id',
+      name: name,
+      email: email,
+      role: 'assistant',
+    );
+  }
 
   @override
   Future<void> login({required String email, required String password}) async {

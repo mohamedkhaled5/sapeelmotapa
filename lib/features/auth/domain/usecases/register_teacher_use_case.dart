@@ -1,0 +1,20 @@
+import 'package:seba/features/auth/domain/entities/registered_user.dart';
+import 'package:seba/features/auth/domain/repositories/authentication_repository.dart';
+
+class RegisterTeacherUseCase {
+  const RegisterTeacherUseCase(this._repository);
+
+  final AuthenticationRepository _repository;
+
+  Future<RegisteredUser> call({
+    required String name,
+    required String email,
+    required String password,
+  }) {
+    return _repository.registerTeacher(
+      name: name,
+      email: email,
+      password: password,
+    );
+  }
+}

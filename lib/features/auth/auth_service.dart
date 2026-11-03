@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/auth/data/repositories/firebase_authentication_repository.dart';
+import 'package:seba/features/auth/auth_dependencies.dart';
 import 'package:seba/model/user_model.dart';
 import 'dart:io';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
@@ -127,28 +128,18 @@ class AuthService {
     required String email,
     required String password,
   }) async {
-    final credential = await _auth.createUserWithEmailAndPassword(
-      email: email.trim(),
+    final user = await AuthDependencies.registerTeacher(
+      name: name,
+      email: email,
       password: password,
     );
-
-    final uid = credential.user!.uid;
-    await credential.user!.updateDisplayName(name);
-
-    final inviteCode = await _generateUniqueInviteCode();
-
-    final userModel = UserModel(
-      uid: uid,
-      name: name,
-      email: email.trim(),
-      role: 'teacher',
-      inviteCode: inviteCode,
+    return UserModel(
+      uid: user.uid,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      inviteCode: user.inviteCode,
     );
-
-    await _usersCollection.doc(uid).set(userModel.toJson());
-    await credential.user!.sendEmailVerification();
-    await _auth.signOut();
-    return userModel;
   }
 
   // ================== تسجيل حساب مساعد (إيميل/باسورد) ==================
@@ -158,30 +149,21 @@ class AuthService {
     required String password,
     required String inviteCode,
   }) async {
-    final teacherId = await _resolveTeacherIdByInviteCode(inviteCode);
-
-    final credential = await _auth.createUserWithEmailAndPassword(
-      email: email.trim(),
-      password: password,
-    );
-
-    final uid = credential.user!.uid;
-    await credential.user!.updateDisplayName(name);
-
-    final userModel = UserModel(
-      uid: uid,
+    final user = await AuthDependencies.registerAssistant(
       name: name,
-      email: email.trim(),
-      role: 'assistant',
-      teacherId: teacherId,
-      status: 'pending',
-      permissions: kDefaultAssistantPermissions,
+      email: email,
+      password: password,
+      inviteCode: inviteCode,
     );
-
-    await _usersCollection.doc(uid).set(userModel.toJson());
-    await credential.user!.sendEmailVerification();
-    await _auth.signOut();
-    return userModel;
+    return UserModel(
+      uid: user.uid,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      teacherId: user.teacherId,
+      status: user.status,
+      permissions: user.permissions,
+    );
   }
 
   Future<void> login({required String email, required String password}) async {
