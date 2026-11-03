@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:seba/features/parent/domain/exceptions/parent_registration_exception.dart';
 import 'package:seba/features/parent/domain/repositories/parent_authentication_repository.dart';
 
 class FirebaseParentAuthenticationRepository
@@ -19,17 +20,25 @@ class FirebaseParentAuthenticationRepository
     required String email,
     required String password,
   }) async {
-    final credential = await _auth.createUserWithEmailAndPassword(
-      email: email.trim(),
-      password: password,
-    );
-    final user = credential.user!;
-    await _firestore.collection('users').doc(user.uid).set({
-      'uid': user.uid,
-      'name': name,
-      'email': user.email,
-      'role': 'parent',
-      'createdAt': FieldValue.serverTimestamp(),
-    });
+    try {
+      final credential = await _auth.createUserWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
+      final user = credential.user!;
+      await _firestore.collection('users').doc(user.uid).set({
+        'uid': user.uid,
+        'name': name,
+        'email': user.email,
+        'role': 'parent',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } on FirebaseAuthException catch (error) {
+      throw ParentRegistrationException.fromAuthCode(error.code);
+    } on FirebaseException {
+      throw const ParentRegistrationException(
+        ParentRegistrationFailure.unknown,
+      );
+    }
   }
 }

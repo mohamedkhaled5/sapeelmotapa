@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seba/features/parent/domain/entities/parent_activity.dart';
 import 'package:seba/features/parent/domain/entities/parent_child_details.dart';
+import 'package:seba/features/parent/domain/exceptions/parent_registration_exception.dart';
 import 'package:seba/features/parent/domain/repositories/parent_authentication_repository.dart';
 import 'package:seba/features/parent/domain/usecases/register_parent_use_case.dart';
 import 'package:seba/features/parent/domain/entities/child_link.dart';
@@ -11,6 +12,25 @@ import 'package:seba/features/parent/domain/repositories/parent_session_reposito
 import 'package:seba/features/parent/domain/usecases/parent_session_use_cases.dart';
 
 void main() {
+  test('parent registration maps known authentication failures', () {
+    expect(
+      ParentRegistrationException.fromAuthCode('email-already-in-use').failure,
+      ParentRegistrationFailure.emailAlreadyInUse,
+    );
+    expect(
+      ParentRegistrationException.fromAuthCode('weak-password').failure,
+      ParentRegistrationFailure.weakPassword,
+    );
+    expect(
+      ParentRegistrationException.fromAuthCode('invalid-email').failure,
+      ParentRegistrationFailure.invalidEmail,
+    );
+    expect(
+      ParentRegistrationException.fromAuthCode('unexpected').failure,
+      ParentRegistrationFailure.unknown,
+    );
+  });
+
   test('current-session use case returns the signed-in parent', () {
     final session = ParentSession(
       uid: 'parent-1',

@@ -1,5 +1,5 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:seba/features/parent/domain/exceptions/parent_registration_exception.dart';
 import 'package:seba/features/parent/parent_auth_dependencies.dart';
 
 const _kPrimary = Color(0xFF4F46E5);
@@ -46,19 +46,20 @@ class _ParentRegisterScreenState extends State<ParentRegisterScreen> {
       );
       if (!mounted) return;
       Navigator.of(context).popUntil((route) => route.isFirst);
-    } on FirebaseAuthException catch (error) {
+    } on ParentRegistrationException catch (error) {
       if (mounted) {
         setState(
-          () => _error = switch (error.code) {
-            'email-already-in-use' => 'هذا البريد مسجل بالفعل',
-            'weak-password' => 'كلمة المرور ضعيفة',
-            'invalid-email' => 'البريد الإلكتروني غير صحيح',
-            _ => 'تعذر إنشاء الحساب، حاول مرة أخرى',
+          () => _error = switch (error.failure) {
+            ParentRegistrationFailure.emailAlreadyInUse =>
+              'هذا البريد مسجل بالفعل',
+            ParentRegistrationFailure.weakPassword => 'كلمة المرور ضعيفة',
+            ParentRegistrationFailure.invalidEmail =>
+              'البريد الإلكتروني غير صحيح',
+            ParentRegistrationFailure.unknown =>
+              'تعذر إنشاء الحساب، حاول مرة أخرى',
           },
         );
       }
-    } catch (_) {
-      if (mounted) setState(() => _error = 'تعذر إنشاء الحساب، حاول مرة أخرى');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
