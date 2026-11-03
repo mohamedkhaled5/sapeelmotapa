@@ -1,9 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:seba/features/subscription/domain/models/subscription_model.dart';
 import 'package:seba/features/subscription/presentation/screens/subscription_expired_screen.dart';
+import 'package:seba/features/subscription/subscription_dependencies.dart';
 import 'package:seba/screens/home/group_screens/groups_display_screen.dart';
 
 class HomePageScreen extends StatefulWidget {
@@ -15,6 +14,7 @@ class HomePageScreen extends StatefulWidget {
 
 class _HomePageScreenState extends State<HomePageScreen> {
   Timer? _subscriptionTimer;
+  final _subscriptionService = SubscriptionDependencies.createService();
 
   @override
   void initState() {
@@ -31,34 +31,19 @@ class _HomePageScreenState extends State<HomePageScreen> {
       if (user == null) return;
 
       try {
-        final userDoc = await FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .get();
+        final subscription = await _subscriptionService.getSubscription(
+          user.uid,
+        );
+        if (subscription != null && !subscription.isValid) {
+          timer.cancel();
 
-        if (userDoc.exists && userDoc.data() != null) {
-          final data = userDoc.data()!;
-          if (data.containsKey('subscription') &&
-              data['subscription'] != null) {
-            final subModel = SubscriptionModel.fromMap(
-              Map<String, dynamic>.from(data['subscription']),
+          if (mounted) {
+            Navigator.of(context).pushAndRemoveUntil(
+              MaterialPageRoute(
+                builder: (context) => const SubscriptionExpiredScreen(),
+              ),
+              (route) => false,
             );
-
-            // 🔴 الفحص: إذا انتهت مدة الاشتراك أو أصبح active = false
-            if (!subModel.isValid) {
-              timer.cancel(); // إيقاف المؤقت
-
-              if (mounted) {
-                // توجيه المدرس لشاشة التجديد وتفريغ الـ Stack لمنعه من الرجوع
-                Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(
-                    builder: (context) =>
-                        const SubscriptionExpiredScreen(), // 👈 ضع شاشة التجديد هنا
-                  ),
-                  (route) => false,
-                );
-              }
-            }
           }
         }
       } catch (e) {

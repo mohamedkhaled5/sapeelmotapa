@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:seba/features/auth/auth_dependencies.dart';
 import 'package:seba/features/auth/auth_service.dart';
 import 'package:seba/features/auth/register_screen.dart';
 import 'package:seba/features/auth/forgot_password_screen.dart';
@@ -51,7 +52,7 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      await _authService.login(
+      await AuthDependencies.login(
         email: emailController.text.trim(),
         password: passwordController.text,
       );
@@ -99,7 +100,7 @@ class _LoginScreenState extends State<LoginScreen> {
     }
     setState(() => isLoading = true);
     try {
-      await _authService.resendVerificationEmail(
+      await AuthDependencies.resendVerificationEmail(
         email: emailController.text.trim(),
         password: passwordController.text,
       );

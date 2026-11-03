@@ -5,13 +5,18 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:seba/features/assistant/app_session.dart';
+import 'package:seba/features/auth/data/repositories/firebase_authentication_repository.dart';
 import 'package:seba/model/user_model.dart';
 import 'dart:io';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 
+export 'package:seba/features/auth/domain/exceptions/email_verification_required_exception.dart';
+
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseAuthenticationRepository _authenticationRepository =
+      FirebaseAuthenticationRepository();
 
   final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
   bool _googleSignInInitialized = false;
@@ -180,34 +185,17 @@ class AuthService {
   }
 
   Future<void> login({required String email, required String password}) async {
-    final credential = await _auth.signInWithEmailAndPassword(
-      email: email.trim(),
-      password: password,
-    );
-    final user = credential.user!;
-    await user.reload();
-    if (user.providerData.any((provider) => provider.providerId == 'password') &&
-        !(_auth.currentUser?.emailVerified ?? false)) {
-      await _auth.signOut();
-      throw const EmailVerificationRequiredException();
-    }
+    return _authenticationRepository.login(email: email, password: password);
   }
 
   Future<void> resendVerificationEmail({
     required String email,
     required String password,
   }) async {
-    final credential = await _auth.signInWithEmailAndPassword(
-      email: email.trim(),
+    return _authenticationRepository.resendVerificationEmail(
+      email: email,
       password: password,
     );
-    final user = credential.user!;
-    await user.reload();
-    final refreshedUser = _auth.currentUser!;
-    if (!refreshedUser.emailVerified) {
-      await refreshedUser.sendEmailVerification();
-    }
-    await _auth.signOut();
   }
 
   /// تسجيل الدخول عبر جوجل - متاح للمدرسين فقط. أي مستخدم جوجل جديد
@@ -255,7 +243,7 @@ class AuthService {
   }
 
   Future<void> resetPassword(String email) async {
-    await _auth.sendPasswordResetEmail(email: email.trim());
+    return _authenticationRepository.resetPassword(email);
   }
 
   Future<void> logout() async {
@@ -423,8 +411,4 @@ class AuthService {
       'permissions': {},
     });
   }
-}
-
-class EmailVerificationRequiredException implements Exception {
-  const EmailVerificationRequiredException();
 }

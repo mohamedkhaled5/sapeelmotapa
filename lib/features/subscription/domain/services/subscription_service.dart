@@ -1,12 +1,12 @@
 // lib/features/subscription/domain/services/subscription_service.dart
-import 'package:seba/features/subscription/data/repositories/subscription_repository.dart';
 import 'package:seba/features/subscription/domain/models/subscription_model.dart';
+import 'package:seba/features/subscription/domain/repositories/subscription_repository.dart';
 
 class SubscriptionService {
   final SubscriptionRepository _repository;
 
-  SubscriptionService({SubscriptionRepository? repository})
-    : _repository = repository ?? SubscriptionRepository();
+  SubscriptionService({required SubscriptionRepository repository})
+    : _repository = repository;
 
   /// فحص وتفعيل كود لمدرس مسجل حالياً داخل التطبيق
   // في subscription_service.dart
@@ -39,6 +39,10 @@ class SubscriptionService {
   /// متابعة حالة اشتراك المستخدم
   Stream<SubscriptionModel?> watchSubscription(String uid) {
     return _repository.streamUserSubscription(uid);
+  }
+
+  Future<SubscriptionModel?> getSubscription(String uid) {
+    return _repository.getUserSubscription(uid);
   }
 
   /// التحقق السريع من صلاحية الاشتراك

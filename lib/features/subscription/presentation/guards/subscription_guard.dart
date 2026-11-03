@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/auth/auth_service.dart';
 import 'package:seba/features/subscription/domain/models/subscription_model.dart';
-import 'package:seba/features/subscription/domain/services/subscription_service.dart';
 import 'package:seba/features/subscription/presentation/screens/redeem_code_screen.dart';
+import 'package:seba/features/subscription/subscription_dependencies.dart';
 
 /// يحرس الوصول لكل شاشات التطبيق، بالاعتماد دايمًا على اشتراك
 /// *المدرس* - مش المستخدم الحالي بذاته.
@@ -23,7 +23,7 @@ class SubscriptionGuard extends StatelessWidget {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    final subscriptionService = SubscriptionService();
+    final subscriptionService = SubscriptionDependencies.createService();
     final teacherId = AppSession.effectiveTeacherId;
 
     return StreamBuilder<SubscriptionModel?>(

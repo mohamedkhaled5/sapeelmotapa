@@ -9,7 +9,7 @@ void main() {
 
   test('keeps 22 student cards on one A4 page', () async {
     final bytes = await GroupQrPdfBuilder.build(
-      groupName: 'المجموعة الأولى',
+      // groupName: 'المجموعة الأولى',
       groupLabel: 'القرآن الكريم - المجموعة الأولى',
       students: _students(22),
     );
@@ -19,12 +19,12 @@ void main() {
 
   test('fits 24 cards on one page and starts a new page for card 25', () async {
     final onePageBytes = await GroupQrPdfBuilder.build(
-      groupName: 'المجموعة الأولى',
+      // groupName: 'المجموعة الأولى',
       groupLabel: 'القرآن الكريم - المجموعة الأولى',
       students: _students(24),
     );
     final bytes = await GroupQrPdfBuilder.build(
-      groupName: 'المجموعة الأولى',
+      // groupName: 'المجموعة الأولى',
       groupLabel: 'القرآن الكريم - المجموعة الأولى',
       students: _students(30),
     );

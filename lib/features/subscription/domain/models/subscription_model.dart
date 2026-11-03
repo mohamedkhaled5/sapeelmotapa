@@ -1,6 +1,4 @@
 // lib/features/subscription/domain/models/subscription_model.dart
-import 'package:cloud_firestore/cloud_firestore.dart';
-
 class SubscriptionModel {
   final bool active;
   final String plan;
@@ -21,24 +19,4 @@ class SubscriptionModel {
 
   /// هل الاشتراك فعال ومستمر؟
   bool get isCurrentlyActive => active && !isExpired;
-
-  factory SubscriptionModel.fromMap(Map<String, dynamic> map) {
-    return SubscriptionModel(
-      active: map['active'] ?? false,
-      plan: map['plan'] ?? 'free',
-      startDate: (map['startDate'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      endDate: (map['endDate'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      maxAssistants: map['maxAssistants'] ?? 2,
-    );
-  }
-
-  Map<String, dynamic> toMap() {
-    return {
-      'active': active,
-      'plan': plan,
-      'startDate': Timestamp.fromDate(startDate),
-      'endDate': Timestamp.fromDate(endDate),
-      'maxAssistants': maxAssistants,
-    };
-  }
 }

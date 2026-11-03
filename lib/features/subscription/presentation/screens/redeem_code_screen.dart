@@ -1,7 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:seba/features/subscription/domain/services/subscription_service.dart';
+import 'package:seba/features/subscription/subscription_dependencies.dart';
 
 class RedeemCodeScreen extends StatefulWidget {
   const RedeemCodeScreen({super.key});
@@ -12,7 +12,7 @@ class RedeemCodeScreen extends StatefulWidget {
 
 class _RedeemCodeScreenState extends State<RedeemCodeScreen> {
   final _codeController = TextEditingController();
-  final _subscriptionService = SubscriptionService();
+  final _subscriptionService = SubscriptionDependencies.createService();
 
   bool _isLoading = false;
   String? _errorMessage;

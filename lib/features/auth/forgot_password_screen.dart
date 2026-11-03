@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:seba/features/auth/auth_service.dart';
+import 'package:seba/features/auth/auth_dependencies.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -11,7 +11,6 @@ class ForgotPasswordScreen extends StatefulWidget {
 
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _authService = AuthService();
   final emailController = TextEditingController();
 
   bool isLoading = false;
@@ -33,7 +32,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     });
 
     try {
-      await _authService.resetPassword(emailController.text.trim());
+      await AuthDependencies.resetPassword(emailController.text.trim());
       setState(() {
         isError = false;
         message = "تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني";

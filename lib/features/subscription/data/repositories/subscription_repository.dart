@@ -1,10 +1,14 @@
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:seba/features/subscription/data/models/subscription_code_mapper.dart';
+import 'package:seba/features/subscription/data/models/subscription_model_mapper.dart';
 import 'package:seba/features/subscription/domain/models/subscription_code_model.dart';
 import 'package:seba/features/subscription/domain/models/subscription_model.dart';
+import 'package:seba/features/subscription/domain/repositories/subscription_repository.dart'
+    as domain;
 
-class SubscriptionRepository {
+class SubscriptionRepository implements domain.SubscriptionRepository {
   final FirebaseFirestore _firestore;
 
   SubscriptionRepository({FirebaseFirestore? firestore})
@@ -186,6 +190,7 @@ class SubscriptionRepository {
 
   /// جلب كود الاشتراك والتحقق منه
   // في subscription_repository.dart
+  @override
   Future<SubscriptionCodeModel?> getSubscriptionCode(String code) async {
     final cleanCode = code.trim().toUpperCase();
 
@@ -199,15 +204,29 @@ class SubscriptionRepository {
         return null;
       }
 
-      return SubscriptionCodeModel.fromFirestore(snapshot);
+      return SubscriptionCodeMapper.fromFirestore(snapshot);
     } catch (e) {
       print('❌ خطأ في getSubscriptionCode: $e');
       rethrow;
     }
   }
 
+  @override
+  Future<SubscriptionModel?> getUserSubscription(String uid) async {
+    final snapshot = await _firestore.collection('users').doc(uid).get();
+    if (!snapshot.exists) return null;
+
+    final data = snapshot.data();
+    if (data == null || data['subscription'] == null) return null;
+
+    return SubscriptionModelMapper.fromMap(
+      Map<String, dynamic>.from(data['subscription']),
+    );
+  }
+
   /// تفعيل كود جديد لمستخدم مسجل بالفعل (Renewal / Upgrade Flow)
   // في subscription_repository.dart
+  @override
   Future<void> redeemCodeForExistingUser({
     required String uid,
     required SubscriptionCodeModel codeModel,
@@ -246,7 +265,9 @@ class SubscriptionRepository {
 
       final userData = userSnap.data();
       if (userData != null && userData['subscription'] != null) {
-        final currentSub = SubscriptionModel.fromMap(userData['subscription']);
+        final currentSub = SubscriptionModelMapper.fromMap(
+          Map<String, dynamic>.from(userData['subscription']),
+        );
 
         if (currentSub.endDate.isAfter(now)) {
           endDate = currentSub.endDate.add(Duration(days: daysToAdd));
@@ -268,7 +289,7 @@ class SubscriptionRepository {
         'redeemedCode': codeModel.id.isNotEmpty
             ? codeModel.id
             : codeModel.code.toUpperCase(),
-        'subscription': updatedSubscription.toMap(),
+        'subscription': SubscriptionModelMapper.toMap(updatedSubscription),
       });
 
       transaction.update(codeRef, {
@@ -280,12 +301,15 @@ class SubscriptionRepository {
   }
 
   /// قراءة بيانات اشتراك المستخدم الحالي بشكل حي (Stream)
+  @override
   Stream<SubscriptionModel?> streamUserSubscription(String uid) {
     return _firestore.collection('users').doc(uid).snapshots().map((snapshot) {
       if (!snapshot.exists) return null;
       final data = snapshot.data();
       if (data == null || data['subscription'] == null) return null;
-      return SubscriptionModel.fromMap(data['subscription']);
+      return SubscriptionModelMapper.fromMap(
+        Map<String, dynamic>.from(data['subscription']),
+      );
     });
   }
 }
