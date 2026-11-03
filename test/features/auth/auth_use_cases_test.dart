@@ -1,6 +1,8 @@
 import 'package:seba/features/auth/domain/entities/registered_user.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:seba/features/auth/domain/exceptions/email_verification_exception.dart';
 import 'package:seba/features/auth/domain/repositories/authentication_repository.dart';
+import 'package:seba/features/auth/domain/usecases/email_verification_use_cases.dart';
 import 'package:seba/features/auth/domain/usecases/login_use_case.dart';
 import 'package:seba/features/auth/domain/usecases/register_assistant_use_case.dart';
 import 'package:seba/features/auth/domain/usecases/register_teacher_use_case.dart';
@@ -53,6 +55,35 @@ void main() {
     expect(repository.googleSignOutCalled, isTrue);
   });
 
+  test('email verification use cases delegate to repository', () async {
+    final repository = _FakeAuthenticationRepository();
+
+    expect(GetCurrentUserEmailUseCase(repository).call(), 'user@example.com');
+
+    await ResendCurrentUserVerificationEmailUseCase(repository).call();
+    expect(repository.currentUserVerificationResendCalled, isTrue);
+
+    expect(
+      await CheckCurrentUserEmailVerificationUseCase(repository).call(),
+      isTrue,
+    );
+    expect(repository.currentUserVerificationCheckCalled, isTrue);
+
+    await SignOutCurrentUserUseCase(repository).call();
+    expect(repository.signOutCalled, isTrue);
+  });
+
+  test('email verification exception maps request throttling', () {
+    expect(
+      EmailVerificationException.fromAuthCode('too-many-requests').failure,
+      EmailVerificationFailure.tooManyRequests,
+    );
+    expect(
+      EmailVerificationException.fromAuthCode('other').failure,
+      EmailVerificationFailure.unknown,
+    );
+  });
+
   test('login use case forwards credentials to the repository', () async {
     final repository = _FakeAuthenticationRepository();
 
@@ -102,6 +133,28 @@ class _FakeAuthenticationRepository implements AuthenticationRepository {
   String? resetEmail;
   bool googleSignInCalled = false;
   bool googleSignOutCalled = false;
+  bool currentUserVerificationResendCalled = false;
+  bool currentUserVerificationCheckCalled = false;
+  bool signOutCalled = false;
+
+  @override
+  String? get currentUserEmail => 'user@example.com';
+
+  @override
+  Future<void> resendCurrentUserVerificationEmail() async {
+    currentUserVerificationResendCalled = true;
+  }
+
+  @override
+  Future<bool?> refreshCurrentUserEmailVerification() async {
+    currentUserVerificationCheckCalled = true;
+    return true;
+  }
+
+  @override
+  Future<void> signOut() async {
+    signOutCalled = true;
+  }
 
   @override
   Future<RegisteredUser> registerTeacher({

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:seba/features/auth/domain/entities/registered_user.dart';
+import 'package:seba/features/auth/domain/exceptions/email_verification_exception.dart';
 import 'package:seba/features/auth/domain/exceptions/email_verification_required_exception.dart';
 import 'package:seba/features/auth/domain/repositories/authentication_repository.dart';
 import 'package:seba/features/auth/data/repositories/firebase_invite_code_store.dart';
@@ -22,6 +23,9 @@ class FirebaseAuthenticationRepository implements AuthenticationRepository {
   final GoogleSignIn _googleSignIn;
   final FirebaseInviteCodeStore _inviteCodeStore;
   bool _googleSignInInitialized = false;
+
+  @override
+  String? get currentUserEmail => _auth.currentUser?.email;
 
   CollectionReference<Map<String, dynamic>> get _usersCollection =>
       _firestore.collection('users');
@@ -193,6 +197,34 @@ class FirebaseAuthenticationRepository implements AuthenticationRepository {
     }
     await _auth.signOut();
   }
+
+  @override
+  Future<void> resendCurrentUserVerificationEmail() async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+
+    try {
+      await user.sendEmailVerification();
+    } on FirebaseAuthException catch (error) {
+      throw EmailVerificationException.fromAuthCode(error.code);
+    }
+  }
+
+  @override
+  Future<bool?> refreshCurrentUserEmailVerification() async {
+    final user = _auth.currentUser;
+    if (user == null) return null;
+
+    try {
+      await user.reload();
+      return _auth.currentUser?.emailVerified;
+    } on FirebaseAuthException catch (error) {
+      throw EmailVerificationException.fromAuthCode(error.code);
+    }
+  }
+
+  @override
+  Future<void> signOut() => _auth.signOut();
 
   @override
   Future<void> resetPassword(String email) {

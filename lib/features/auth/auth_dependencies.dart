@@ -2,6 +2,7 @@ import 'package:seba/features/auth/data/repositories/firebase_authentication_rep
 import 'package:seba/features/auth/data/repositories/firebase_assistant_repository.dart';
 import 'package:seba/features/auth/data/repositories/firebase_user_profile_repository.dart';
 import 'package:seba/features/auth/domain/usecases/assistant_use_cases.dart';
+import 'package:seba/features/auth/domain/usecases/email_verification_use_cases.dart';
 import 'package:seba/features/auth/domain/usecases/user_profile_use_cases.dart';
 import 'package:seba/features/auth/domain/usecases/login_use_case.dart';
 import 'package:seba/features/auth/domain/usecases/register_assistant_use_case.dart';
@@ -26,6 +27,16 @@ class AuthDependencies {
     _authenticationRepository,
   );
   static final resendVerificationEmail = ResendVerificationEmailUseCase(
+    _authenticationRepository,
+  );
+  static final currentUserEmail = GetCurrentUserEmailUseCase(
+    _authenticationRepository,
+  );
+  static final resendCurrentUserVerificationEmail =
+      ResendCurrentUserVerificationEmailUseCase(_authenticationRepository);
+  static final checkCurrentUserEmailVerification =
+      CheckCurrentUserEmailVerificationUseCase(_authenticationRepository);
+  static final signOutCurrentUser = SignOutCurrentUserUseCase(
     _authenticationRepository,
   );
   static final resetPassword = ResetPasswordUseCase(_authenticationRepository);

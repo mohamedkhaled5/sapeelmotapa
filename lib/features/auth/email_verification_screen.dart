@@ -1,5 +1,6 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:seba/features/auth/auth_dependencies.dart';
+import 'package:seba/features/auth/domain/exceptions/email_verification_exception.dart';
 
 class EmailVerificationScreen extends StatefulWidget {
   const EmailVerificationScreen({super.key});
@@ -18,34 +19,40 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
   }
 
   Future<void> _resend() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
+    final email = AuthDependencies.currentUserEmail();
+    if (email == null) return;
+
     setState(() => _busy = true);
     try {
-      await user.sendEmailVerification();
-      _message('أرسلنا رابط التفعيل إلى ${user.email ?? 'بريدك الإلكتروني'}');
-    } on FirebaseAuthException catch (error) {
-      _message(error.code == 'too-many-requests'
-          ? 'انتظر قليلًا قبل طلب رابط جديد.'
-          : 'تعذر إرسال رابط التفعيل. حاول مرة أخرى.');
+      await AuthDependencies.resendCurrentUserVerificationEmail();
+      _message('أرسلنا رابط التفعيل إلى $email');
+    } on EmailVerificationException catch (error) {
+      _message(
+        error.failure == EmailVerificationFailure.tooManyRequests
+            ? 'انتظر قليلًا قبل طلب رابط جديد.'
+            : 'تعذر إرسال رابط التفعيل. حاول مرة أخرى.',
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _checkVerification() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
     setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
     try {
-      await user.reload();
-      if (FirebaseAuth.instance.currentUser?.emailVerified == true) {
-        final messenger = ScaffoldMessenger.of(context);
-        await FirebaseAuth.instance.signOut();
+      final isVerified =
+          await AuthDependencies.checkCurrentUserEmailVerification();
+      if (isVerified == null) return;
+
+      if (isVerified) {
+        await AuthDependencies.signOutCurrentUser();
+        if (!mounted) return;
         messenger.showSnackBar(
           const SnackBar(content: Text('تم تفعيل البريد. سجّل الدخول الآن.')),
         );
       } else {
+        if (!mounted) return;
         _message('لم يتم تفعيل البريد بعد. افتح الرابط المرسل إليك.');
       }
     } catch (_) {
@@ -55,11 +62,11 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
     }
   }
 
-  Future<void> _signOut() async => FirebaseAuth.instance.signOut();
+  Future<void> _signOut() => AuthDependencies.signOutCurrentUser();
 
   @override
   Widget build(BuildContext context) {
-    final email = FirebaseAuth.instance.currentUser?.email ?? '';
+    final email = AuthDependencies.currentUserEmail() ?? '';
     return Scaffold(
       appBar: AppBar(title: const Text('تفعيل البريد الإلكتروني')),
       body: Center(
