@@ -1,5 +1,5 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:seba/features/parent/parent_auth_dependencies.dart';
 
 const _kPrimary = Color(0xFF4F46E5);
 const _kNavy = Color(0xFF0F172A);
@@ -11,7 +11,7 @@ class ParentSettingsScreen extends StatelessWidget {
 
   Future<void> _signOut(BuildContext context) async {
     try {
-      await FirebaseAuth.instance.signOut();
+      await ParentAuthDependencies.signOut();
     } catch (_) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -27,7 +27,7 @@ class ParentSettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = ParentAuthDependencies.currentSession();
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),

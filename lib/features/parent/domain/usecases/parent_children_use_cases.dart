@@ -1,4 +1,6 @@
 import 'package:seba/features/parent/domain/entities/child_link.dart';
+import 'package:seba/features/parent/domain/entities/parent_activity.dart';
+import 'package:seba/features/parent/domain/entities/parent_child_details.dart';
 import 'package:seba/features/parent/domain/repositories/parent_children_repository.dart';
 
 class AddChildUseCase {
@@ -32,6 +34,38 @@ class RemoveChildUseCase {
     return _repository.removeChild(
       parentUid: parentUid,
       childDocumentId: childDocumentId,
+    );
+  }
+}
+
+class GetChildDetailsUseCase {
+  const GetChildDetailsUseCase(this._repository);
+
+  final ParentChildrenRepository _repository;
+
+  Future<ParentChildDetails> call({
+    required String teacherId,
+    required String studentId,
+  }) {
+    return _repository.getChildDetails(
+      teacherId: teacherId,
+      studentId: studentId,
+    );
+  }
+}
+
+class WatchParentActivitiesUseCase {
+  const WatchParentActivitiesUseCase(this._repository);
+
+  final ParentChildrenRepository _repository;
+
+  Stream<List<ParentActivity>> call({
+    required String teacherId,
+    required String studentId,
+  }) {
+    return _repository.watchActivities(
+      teacherId: teacherId,
+      studentId: studentId,
     );
   }
 }

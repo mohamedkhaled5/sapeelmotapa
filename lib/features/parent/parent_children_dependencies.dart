@@ -8,4 +8,6 @@ class ParentChildrenDependencies {
   static final addChild = AddChildUseCase(_repository);
   static final watchChildren = WatchChildrenUseCase(_repository);
   static final removeChild = RemoveChildUseCase(_repository);
+  static final getChildDetails = GetChildDetailsUseCase(_repository);
+  static final watchActivities = WatchParentActivitiesUseCase(_repository);
 }

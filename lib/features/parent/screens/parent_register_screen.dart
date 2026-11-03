@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:seba/features/parent/parent_auth_dependencies.dart';
 
 const _kPrimary = Color(0xFF4F46E5);
-const _kNavy = Color(0xFF0F172A);
 const _kHint = Color(0xFF64748B);
 
 /// Registration form dedicated to parent accounts.
