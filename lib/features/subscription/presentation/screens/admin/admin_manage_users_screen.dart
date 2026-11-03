@@ -1,8 +1,8 @@
 // lib/features/subscription/presentation/screens/admin/admin_manage_users_screen.dart
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:seba/features/subscription/domain/models/subscription_user.dart';
+import 'package:seba/features/subscription/subscription_dependencies.dart';
 
 const _kNavy = Color(0xFF16213E);
 const _kPrimary = Color(0xFF4F46E5);
@@ -22,8 +22,7 @@ class AdminManageUsersScreen extends StatefulWidget {
 }
 
 class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final _subscriptionService = SubscriptionDependencies.createService();
 
   bool _isLoading = false;
   String? _message;
@@ -59,9 +58,7 @@ class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
       // أو استخدام Admin SDK (غير متاح من العميل)
 
       // 2. تحديث البريد في Firestore
-      await _firestore.collection('users').doc(userId).update({
-        'email': newEmail.trim(),
-      });
+      await _subscriptionService.updateUserEmail(userId, newEmail.trim());
 
       _showMessage('✅ تم تحديث البريد الإلكتروني بنجاح!');
 
@@ -91,9 +88,7 @@ class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
     });
 
     try {
-      await _firestore.collection('users').doc(userId).update({
-        'name': newName.trim(),
-      });
+      await _subscriptionService.updateUserName(userId, newName.trim());
 
       _showMessage('✅ تم تحديث الاسم بنجاح!');
 
@@ -143,7 +138,7 @@ class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
 
     try {
       // حذف من Firestore
-      await _firestore.collection('users').doc(userId).delete();
+      await _subscriptionService.deleteUser(userId);
 
       // ملاحظة: حذف من Firebase Auth يحتاج Admin SDK
       // يمكن حذفه يدوياً من Console
@@ -171,11 +166,10 @@ class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
   }
 
   /// عرض نموذج التعديل
-  void _showEditDialog(DocumentSnapshot userDoc) {
-    final data = userDoc.data() as Map<String, dynamic>;
-    final userId = userDoc.id;
-    final currentEmail = data['email'] ?? '';
-    final currentName = data['name'] ?? '';
+  void _showEditDialog(SubscriptionUser user) {
+    final userId = user.id;
+    final currentEmail = user.email;
+    final currentName = user.name;
 
     _emailController.text = currentEmail;
     _nameController.text = currentName;
@@ -355,8 +349,8 @@ class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
             ),
 
           Expanded(
-            child: StreamBuilder<QuerySnapshot>(
-              stream: _firestore.collection('users').snapshots(),
+            child: StreamBuilder<List<SubscriptionUser>>(
+              stream: _subscriptionService.watchUsers(),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
@@ -366,22 +360,21 @@ class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
                   return Center(child: Text('حدث خطأ: ${snapshot.error}'));
                 }
 
-                final docs = snapshot.data?.docs ?? [];
+                final users = snapshot.data ?? [];
 
-                if (docs.isEmpty) {
+                if (users.isEmpty) {
                   return const Center(child: Text('لا يوجد مستخدمين'));
                 }
 
                 return ListView.builder(
                   padding: const EdgeInsets.all(16),
-                  itemCount: docs.length,
+                  itemCount: users.length,
                   itemBuilder: (context, index) {
-                    final doc = docs[index];
-                    final data = doc.data() as Map<String, dynamic>;
-                    final userId = doc.id;
-                    final name = data['name'] ?? 'بدون اسم';
-                    final email = data['email'] ?? '';
-                    final role = data['role'] ?? 'user';
+                    final user = users[index];
+                    final userId = user.id;
+                    final name = user.name;
+                    final email = user.email;
+                    final role = user.role;
 
                     // تحديد لون الدور
                     Color roleColor;
@@ -419,7 +412,7 @@ class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
                                   // زر التعديل
                                   InkWell(
                                     borderRadius: BorderRadius.circular(12),
-                                    onTap: () => _showEditDialog(doc),
+                                    onTap: () => _showEditDialog(user),
                                     child: Container(
                                       width: 36,
                                       height: 36,

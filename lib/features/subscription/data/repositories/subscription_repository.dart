@@ -8,6 +8,7 @@ import 'package:seba/features/subscription/domain/exceptions/subscription_data_e
 import 'package:seba/features/subscription/domain/models/subscription_account.dart';
 import 'package:seba/features/subscription/domain/models/subscription_code_model.dart';
 import 'package:seba/features/subscription/domain/models/subscription_model.dart';
+import 'package:seba/features/subscription/domain/models/subscription_user.dart';
 import 'package:seba/features/subscription/domain/repositories/subscription_repository.dart'
     as domain;
 
@@ -20,6 +21,7 @@ class SubscriptionRepository implements domain.SubscriptionRepository {
       _auth = auth ?? FirebaseAuth.instance;
 
   /// دالة توليد نص عشوائي قوي للأكواد (مثل: SB-9X2K4P)
+  @override
   String generateRandomCode({int length = 6}) {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // بدون حروف متشابهة
     final rand = Random();
@@ -31,6 +33,7 @@ class SubscriptionRepository implements domain.SubscriptionRepository {
   }
 
   /// إنشاء كود اشتراك جديد في Firestore (خاص بالأدمن)
+  @override
   Future<void> createSubscriptionCode({
     required String code,
     required int durationDays,
@@ -234,6 +237,114 @@ class SubscriptionRepository implements domain.SubscriptionRepository {
     } on FirebaseException catch (error) {
       throw SubscriptionDataException(code: error.code, message: error.message);
     }
+  }
+
+  @override
+  Stream<List<SubscriptionUser>> watchUsers() {
+    return _firestore
+        .collection('users')
+        .snapshots()
+        .map((snapshot) => snapshot.docs.map(_mapUser).toList());
+  }
+
+  @override
+  Future<SubscriptionUser?> getUser(String uid) async {
+    final snapshot = await _firestore.collection('users').doc(uid).get();
+    if (!snapshot.exists) return null;
+    return _mapUser(snapshot);
+  }
+
+  SubscriptionUser _mapUser(DocumentSnapshot<Map<String, dynamic>> snapshot) {
+    final data = snapshot.data() ?? const <String, dynamic>{};
+    final subscription = data['subscription'];
+    final subscriptionData = subscription is Map<String, dynamic>
+        ? subscription
+        : const <String, dynamic>{};
+    final endDate = subscriptionData['endDate'];
+
+    return SubscriptionUser(
+      id: snapshot.id,
+      name: data['name'] as String? ?? 'بدون اسم',
+      email: data['email'] as String? ?? '',
+      role: data['role'] as String? ?? 'user',
+      subscriptionEndDate: endDate is Timestamp ? endDate.toDate() : null,
+    );
+  }
+
+  @override
+  Future<void> updateUserEmail(String uid, String email) {
+    return _firestore.collection('users').doc(uid).update({'email': email});
+  }
+
+  @override
+  Future<void> updateUserName(String uid, String name) {
+    return _firestore.collection('users').doc(uid).update({'name': name});
+  }
+
+  @override
+  Future<void> deleteUser(String uid) {
+    return _firestore.collection('users').doc(uid).delete();
+  }
+
+  @override
+  Stream<List<SubscriptionCodeModel>> watchSubscriptionCodes() {
+    return _firestore
+        .collection('subscription_codes')
+        .snapshots()
+        .map(
+          (snapshot) =>
+              snapshot.docs.map(SubscriptionCodeMapper.fromFirestore).toList(),
+        );
+  }
+
+  @override
+  Future<void> updateSubscriptionCodeAndSyncTeacher({
+    required String codeDocId,
+    required String plan,
+    required int durationDays,
+    required int maxAssistants,
+    required String? usedByUid,
+  }) async {
+    final batch = _firestore.batch();
+    final codeRef = _firestore.collection('subscription_codes').doc(codeDocId);
+    batch.update(codeRef, {
+      'plan': plan,
+      'durationDays': durationDays,
+      'maxAssistants': maxAssistants,
+    });
+
+    if (usedByUid != null && usedByUid.trim().isNotEmpty) {
+      final userRef = _firestore.collection('users').doc(usedByUid.trim());
+      final userSnapshot = await userRef.get();
+
+      if (userSnapshot.exists) {
+        final userData = userSnapshot.data();
+        var startDate = DateTime.now();
+
+        final subscription = userData?['subscription'];
+        if (subscription is Map<String, dynamic>) {
+          final storedStartDate = subscription['startDate'];
+          if (storedStartDate is Timestamp) {
+            startDate = storedStartDate.toDate();
+          }
+        }
+
+        final newEndDate = startDate.add(Duration(days: durationDays));
+        batch.update(userRef, {
+          'maxAssistants': maxAssistants,
+          'subscription.plan': plan,
+          'subscription.maxAssistants': maxAssistants,
+          'subscription.endDate': Timestamp.fromDate(newEndDate),
+        });
+      }
+    }
+
+    await batch.commit();
+  }
+
+  @override
+  Future<void> deleteSubscriptionCode(String codeDocId) {
+    return _firestore.collection('subscription_codes').doc(codeDocId).delete();
   }
 
   @override

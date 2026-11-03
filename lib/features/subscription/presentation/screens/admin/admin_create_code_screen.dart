@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:seba/features/subscription/data/repositories/subscription_repository.dart';
+import 'package:seba/features/subscription/subscription_dependencies.dart';
 import 'admin_manage_codes_screen.dart';
 
 class AdminCreateCodeScreen extends StatefulWidget {
@@ -16,7 +16,7 @@ class _AdminCreateCodeScreenState extends State<AdminCreateCodeScreen> {
   final _durationController = TextEditingController(text: '30');
   final _maxAssistantsController = TextEditingController(text: '2');
 
-  final _repository = SubscriptionRepository();
+  final _subscriptionService = SubscriptionDependencies.createService();
 
   String _selectedPlan = 'Pro';
   bool _isLoading = false;
@@ -57,7 +57,7 @@ class _AdminCreateCodeScreenState extends State<AdminCreateCodeScreen> {
 
   void _generateRandomCode() {
     setState(() {
-      _codeController.text = _repository.generateRandomCode();
+      _codeController.text = _subscriptionService.generateRandomCode();
     });
   }
 
@@ -86,7 +86,7 @@ class _AdminCreateCodeScreenState extends State<AdminCreateCodeScreen> {
       final maxAssistants = int.parse(assistantsText);
 
       // حفظ الكود وسقف الصلاحيات الـ 12 المحددة
-      await _repository.createSubscriptionCode(
+      await _subscriptionService.createSubscriptionCode(
         code: code,
         durationDays: duration,
         plan: _selectedPlan,

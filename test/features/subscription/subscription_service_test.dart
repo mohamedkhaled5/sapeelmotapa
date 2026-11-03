@@ -4,6 +4,7 @@ import 'package:seba/features/subscription/data/models/subscription_model_mapper
 import 'package:seba/features/subscription/domain/models/subscription_account.dart';
 import 'package:seba/features/subscription/domain/models/subscription_code_model.dart';
 import 'package:seba/features/subscription/domain/models/subscription_model.dart';
+import 'package:seba/features/subscription/domain/models/subscription_user.dart';
 import 'package:seba/features/subscription/domain/repositories/subscription_repository.dart';
 import 'package:seba/features/subscription/domain/services/subscription_service.dart';
 
@@ -66,6 +67,68 @@ void main() {
       expect(await service.getCurrentAccount(), same(account));
     });
 
+    test('user management operations delegate to the repository', () async {
+      const user = SubscriptionUser(
+        id: 'user-1',
+        name: 'Teacher',
+        email: 'teacher@example.com',
+        role: 'teacher',
+      );
+      repository.usersToReturn = [user];
+      repository.userToReturn = user;
+
+      expect((await service.watchUsers().first).single, same(user));
+      expect(await service.getUser('user-1'), same(user));
+
+      await service.updateUserEmail('user-1', 'new@example.com');
+      await service.updateUserName('user-1', 'Updated');
+      await service.deleteUser('user-1');
+
+      expect(repository.requestedUserId, 'user-1');
+      expect(repository.updatedEmail, 'new@example.com');
+      expect(repository.updatedName, 'Updated');
+      expect(repository.deletedUserId, 'user-1');
+    });
+
+    test('subscription code management delegates to the repository', () async {
+      final code = _subscriptionCode();
+      repository.codesToReturn = [code];
+
+      expect((await service.watchSubscriptionCodes().first).single, same(code));
+
+      await service.updateSubscriptionCodeAndSyncTeacher(
+        codeDocId: 'code-id',
+        plan: 'Pro',
+        durationDays: 30,
+        maxAssistants: 3,
+        usedByUid: 'teacher-1',
+      );
+      await service.deleteSubscriptionCode('code-id');
+
+      expect(repository.updatedCodeId, 'code-id');
+      expect(repository.updatedPlan, 'Pro');
+      expect(repository.updatedDurationDays, 30);
+      expect(repository.updatedMaxAssistants, 3);
+      expect(repository.updatedUsedByUid, 'teacher-1');
+      expect(repository.deletedCodeId, 'code-id');
+    });
+
+    test('subscription code creation delegates to the repository', () async {
+      expect(service.generateRandomCode(length: 8), 'generated-code');
+
+      await service.createSubscriptionCode(
+        code: 'SAPEEL-ABC123',
+        durationDays: 30,
+        plan: 'Pro',
+        maxAssistants: 3,
+      );
+
+      expect(repository.createdCode, 'SAPEEL-ABC123');
+      expect(repository.createdDurationDays, 30);
+      expect(repository.createdPlan, 'Pro');
+      expect(repository.createdMaxAssistants, 3);
+    });
+
     test('rejects empty codes without querying the repository', () async {
       await expectLater(
         service.redeemCode(uid: 'teacher-1', inputCode: '  '),
@@ -94,13 +157,97 @@ void main() {
 
 class _FakeSubscriptionRepository implements SubscriptionRepository {
   SubscriptionAccount? currentAccount;
+  List<SubscriptionUser> usersToReturn = const [];
+  List<SubscriptionCodeModel> codesToReturn = const [];
+  SubscriptionUser? userToReturn;
   SubscriptionCodeModel? codeToReturn;
   String? lookedUpCode;
   String? redeemedUid;
   SubscriptionCodeModel? redeemedCode;
+  String? requestedUserId;
+  String? updatedEmail;
+  String? updatedName;
+  String? deletedUserId;
+  String? updatedCodeId;
+  String? updatedPlan;
+  int? updatedDurationDays;
+  int? updatedMaxAssistants;
+  String? updatedUsedByUid;
+  String? deletedCodeId;
+  String? createdCode;
+  int? createdDurationDays;
+  String? createdPlan;
+  int? createdMaxAssistants;
 
   @override
   Future<SubscriptionAccount?> getCurrentAccount() async => currentAccount;
+
+  @override
+  Stream<List<SubscriptionUser>> watchUsers() => Stream.value(usersToReturn);
+
+  @override
+  Future<SubscriptionUser?> getUser(String uid) async {
+    requestedUserId = uid;
+    return userToReturn;
+  }
+
+  @override
+  Future<void> updateUserEmail(String uid, String email) async {
+    requestedUserId = uid;
+    updatedEmail = email;
+  }
+
+  @override
+  Future<void> updateUserName(String uid, String name) async {
+    requestedUserId = uid;
+    updatedName = name;
+  }
+
+  @override
+  Future<void> deleteUser(String uid) async {
+    deletedUserId = uid;
+  }
+
+  @override
+  Stream<List<SubscriptionCodeModel>> watchSubscriptionCodes() {
+    return Stream.value(codesToReturn);
+  }
+
+  @override
+  Future<void> updateSubscriptionCodeAndSyncTeacher({
+    required String codeDocId,
+    required String plan,
+    required int durationDays,
+    required int maxAssistants,
+    required String? usedByUid,
+  }) async {
+    updatedCodeId = codeDocId;
+    updatedPlan = plan;
+    updatedDurationDays = durationDays;
+    updatedMaxAssistants = maxAssistants;
+    updatedUsedByUid = usedByUid;
+  }
+
+  @override
+  Future<void> deleteSubscriptionCode(String codeDocId) async {
+    deletedCodeId = codeDocId;
+  }
+
+  @override
+  String generateRandomCode({int length = 6}) => 'generated-code';
+
+  @override
+  Future<void> createSubscriptionCode({
+    required String code,
+    required int durationDays,
+    required String plan,
+    required int maxAssistants,
+  }) async {
+    createdCode = code;
+    createdDurationDays = durationDays;
+    createdPlan = plan;
+    createdMaxAssistants = maxAssistants;
+  }
 
   @override
   Future<SubscriptionCodeModel?> getSubscriptionCode(String code) async {

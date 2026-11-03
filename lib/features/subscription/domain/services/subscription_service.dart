@@ -1,6 +1,8 @@
 // lib/features/subscription/domain/services/subscription_service.dart
 import 'package:seba/features/subscription/domain/models/subscription_model.dart';
 import 'package:seba/features/subscription/domain/models/subscription_account.dart';
+import 'package:seba/features/subscription/domain/models/subscription_code_model.dart';
+import 'package:seba/features/subscription/domain/models/subscription_user.dart';
 import 'package:seba/features/subscription/domain/repositories/subscription_repository.dart';
 
 class SubscriptionService {
@@ -11,6 +13,62 @@ class SubscriptionService {
 
   Future<SubscriptionAccount?> getCurrentAccount() {
     return _repository.getCurrentAccount();
+  }
+
+  Stream<List<SubscriptionUser>> watchUsers() => _repository.watchUsers();
+
+  Future<SubscriptionUser?> getUser(String uid) => _repository.getUser(uid);
+
+  Future<void> updateUserEmail(String uid, String email) {
+    return _repository.updateUserEmail(uid, email);
+  }
+
+  Future<void> updateUserName(String uid, String name) {
+    return _repository.updateUserName(uid, name);
+  }
+
+  Future<void> deleteUser(String uid) => _repository.deleteUser(uid);
+
+  Stream<List<SubscriptionCodeModel>> watchSubscriptionCodes() {
+    return _repository.watchSubscriptionCodes();
+  }
+
+  Future<void> updateSubscriptionCodeAndSyncTeacher({
+    required String codeDocId,
+    required String plan,
+    required int durationDays,
+    required int maxAssistants,
+    required String? usedByUid,
+  }) {
+    return _repository.updateSubscriptionCodeAndSyncTeacher(
+      codeDocId: codeDocId,
+      plan: plan,
+      durationDays: durationDays,
+      maxAssistants: maxAssistants,
+      usedByUid: usedByUid,
+    );
+  }
+
+  Future<void> deleteSubscriptionCode(String codeDocId) {
+    return _repository.deleteSubscriptionCode(codeDocId);
+  }
+
+  String generateRandomCode({int length = 6}) {
+    return _repository.generateRandomCode(length: length);
+  }
+
+  Future<void> createSubscriptionCode({
+    required String code,
+    required int durationDays,
+    required String plan,
+    required int maxAssistants,
+  }) {
+    return _repository.createSubscriptionCode(
+      code: code,
+      durationDays: durationDays,
+      plan: plan,
+      maxAssistants: maxAssistants,
+    );
   }
 
   /// فحص وتفعيل كود لمدرس مسجل حالياً داخل التطبيق

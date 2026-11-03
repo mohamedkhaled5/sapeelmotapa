@@ -1,5 +1,7 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:seba/features/subscription/domain/models/subscription_code_model.dart';
+import 'package:seba/features/subscription/domain/models/subscription_user.dart';
+import 'package:seba/features/subscription/subscription_dependencies.dart';
 
 class AdminManageCodesScreen extends StatefulWidget {
   const AdminManageCodesScreen({super.key});
@@ -9,7 +11,7 @@ class AdminManageCodesScreen extends StatefulWidget {
 }
 
 class _AdminManageCodesScreenState extends State<AdminManageCodesScreen> {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final _subscriptionService = SubscriptionDependencies.createService();
 
   // 👈 دالة التعديل والتسميع التلقائي في حساب المدرس دون المساس بالـ UID
   Future<void> _updateCodeAndSyncTeacher({
@@ -19,64 +21,29 @@ class _AdminManageCodesScreenState extends State<AdminManageCodesScreen> {
     required int maxAssistants,
     required String? usedByUid,
   }) async {
-    final batch = _firestore.batch();
-    final codeRef = _firestore.collection('subscription_codes').doc(codeDocId);
-
-    // 1. تحديث مستند الكود في subscription_codes
-    batch.update(codeRef, {
-      'plan': plan,
-      'durationDays': durationDays,
-      'maxAssistants': maxAssistants,
-    });
-
-    // 2. إذا كان الكود مستخدماً، تسميع التعديلات تلقائياً في حساب المدرس
-    if (usedByUid != null && usedByUid.trim().isNotEmpty) {
-      final userRef = _firestore.collection('users').doc(usedByUid.trim());
-      final userDoc = await userRef.get();
-
-      if (userDoc.exists) {
-        final userData = userDoc.data();
-        DateTime startDate = DateTime.now();
-
-        // جلب تاريخ بداية الاشتراك الأصلي للمدرس
-        if (userData != null && userData['subscription'] != null) {
-          final sub = userData['subscription'] as Map<String, dynamic>;
-          if (sub['startDate'] != null && sub['startDate'] is Timestamp) {
-            startDate = (sub['startDate'] as Timestamp).toDate();
-          }
-        }
-
-        // إعادة حساب تاريخ الانتهاء الجديد = (تاريخ البداية + الأيام الجديدة)
-        final DateTime newEndDate = startDate.add(Duration(days: durationDays));
-
-        batch.update(userRef, {
-          'maxAssistants': maxAssistants,
-          'subscription.plan': plan,
-          'subscription.maxAssistants': maxAssistants,
-          'subscription.endDate': Timestamp.fromDate(newEndDate),
-        });
-      }
-    }
-
-    await batch.commit();
+    return _subscriptionService.updateSubscriptionCodeAndSyncTeacher(
+      codeDocId: codeDocId,
+      plan: plan,
+      durationDays: durationDays,
+      maxAssistants: maxAssistants,
+      usedByUid: usedByUid,
+    );
   }
 
   // 👈 نافذة التعديل الآمنة
-  Future<void> _showEditCodeDialog(DocumentSnapshot doc) async {
-    final data = doc.data() as Map<String, dynamic>;
-
-    final String code = data['code'] ?? doc.id;
-    final String? usedByUid = data['usedBy'];
-    final bool isUsed = data['used'] ?? data['isUsed'] ?? false;
+  Future<void> _showEditCodeDialog(SubscriptionCodeModel codeModel) async {
+    final String code = codeModel.code;
+    final String? usedByUid = codeModel.usedBy;
+    final bool isUsed = codeModel.used;
 
     final durationController = TextEditingController(
-      text: (data['durationDays'] ?? 30).toString(),
+      text: codeModel.durationDays.toString(),
     );
     final assistantsController = TextEditingController(
-      text: (data['maxAssistants'] ?? 2).toString(),
+      text: codeModel.maxAssistants.toString(),
     );
 
-    String selectedPlan = data['plan'] ?? 'Pro';
+    String selectedPlan = codeModel.plan;
 
     await showDialog(
       context: context,
@@ -176,7 +143,7 @@ class _AdminManageCodesScreenState extends State<AdminManageCodesScreen> {
                 onPressed: () async {
                   try {
                     await _updateCodeAndSyncTeacher(
-                      codeDocId: doc.id,
+                      codeDocId: codeModel.id,
                       plan: selectedPlan,
                       durationDays: int.parse(durationController.text),
                       maxAssistants: int.parse(assistantsController.text),
@@ -237,17 +204,13 @@ class _AdminManageCodesScreenState extends State<AdminManageCodesScreen> {
     );
 
     if (confirm == true) {
-      await _firestore.collection('subscription_codes').doc(docId).delete();
+      await _subscriptionService.deleteSubscriptionCode(docId);
     }
   }
 
-  String _formatTimestamp(dynamic date) {
+  String _formatTimestamp(DateTime? date) {
     if (date == null) return 'غير محدد';
-    if (date is Timestamp) {
-      final dt = date.toDate();
-      return '${dt.year}-${dt.month}-${dt.day} (${dt.hour}:${dt.minute})';
-    }
-    return date.toString();
+    return '${date.year}-${date.month}-${date.day} (${date.hour}:${date.minute})';
   }
 
   @override
@@ -262,33 +225,33 @@ class _AdminManageCodesScreenState extends State<AdminManageCodesScreen> {
         backgroundColor: const Color(0xFF16213E),
         foregroundColor: Colors.white,
       ),
-      body: StreamBuilder<QuerySnapshot>(
-        stream: _firestore.collection('subscription_codes').snapshots(),
+      body: StreamBuilder<List<SubscriptionCodeModel>>(
+        stream: _subscriptionService.watchSubscriptionCodes(),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
 
-          final docs = snapshot.data?.docs ?? [];
+          final codes = snapshot.data ?? [];
 
-          if (docs.isEmpty) {
+          if (codes.isEmpty) {
             return const Center(child: Text('لا توجد أكواد مسجلة حالياً'));
           }
 
           return ListView.builder(
             padding: const EdgeInsets.all(16),
-            itemCount: docs.length,
+            itemCount: codes.length,
             itemBuilder: (context, index) {
-              final doc = docs[index];
-              final data = doc.data() as Map<String, dynamic>;
-
-              final String code = data['code'] ?? doc.id;
-              final bool used = data['used'] ?? data['isUsed'] ?? false;
-              final String plan = data['plan'] ?? 'Pro';
-              final int durationDays = data['durationDays'] ?? 0;
-              final int maxAssistants = data['maxAssistants'] ?? 0;
-              final String? usedBy = data['usedBy'];
-              final dynamic usedAt = data['usedAt'];
+              final codeModel = codes[index];
+              final code = codeModel.code.isEmpty
+                  ? codeModel.id
+                  : codeModel.code;
+              final used = codeModel.used;
+              final plan = codeModel.plan;
+              final durationDays = codeModel.durationDays;
+              final maxAssistants = codeModel.maxAssistants;
+              final usedBy = codeModel.usedBy;
+              final usedAt = codeModel.usedAt;
 
               return Card(
                 elevation: 2,
@@ -340,9 +303,11 @@ class _AdminManageCodesScreenState extends State<AdminManageCodesScreen> {
                               ),
                               PopupMenuButton<String>(
                                 onSelected: (val) {
-                                  if (val == 'edit') _showEditCodeDialog(doc);
+                                  if (val == 'edit') {
+                                    _showEditCodeDialog(codeModel);
+                                  }
                                   if (val == 'delete') {
-                                    _deleteCode(doc.id, code);
+                                    _deleteCode(codeModel.id, code);
                                   }
                                 },
                                 itemBuilder: (ctx) => [
@@ -390,11 +355,8 @@ class _AdminManageCodesScreenState extends State<AdminManageCodesScreen> {
                       // 👈 عرض تفاصيل المدرس ومُعرّفه (UID) بشكل واضح وقابل للنسخ
                       if (usedBy != null && usedBy.isNotEmpty) ...[
                         const Divider(height: 20),
-                        FutureBuilder<DocumentSnapshot>(
-                          future: _firestore
-                              .collection('users')
-                              .doc(usedBy)
-                              .get(),
+                        FutureBuilder<SubscriptionUser?>(
+                          future: _subscriptionService.getUser(usedBy),
                           builder: (context, userSnap) {
                             if (userSnap.connectionState ==
                                 ConnectionState.waiting) {
@@ -408,8 +370,9 @@ class _AdminManageCodesScreenState extends State<AdminManageCodesScreen> {
                               );
                             }
 
-                            final teacherData =
-                                userSnap.data?.data() as Map<String, dynamic>?;
+                            final teacher = userSnap.data;
+                            final subscriptionEndDate =
+                                teacher?.subscriptionEndDate;
 
                             return Container(
                               padding: const EdgeInsets.all(12),
@@ -430,10 +393,10 @@ class _AdminManageCodesScreenState extends State<AdminManageCodesScreen> {
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
-                                    '👤 الاسم: ${teacherData?['name'] ?? 'غير معروف'}',
+                                    '👤 الاسم: ${teacher?.name ?? 'غير معروف'}',
                                   ),
                                   Text(
-                                    '📧 البريد: ${teacherData?['email'] ?? 'غير معروف'}',
+                                    '📧 البريد: ${teacher?.email ?? 'غير معروف'}',
                                   ),
 
                                   // 👈 إظهار الـ UID هنا مع خاصية التحديد والنسخ
@@ -449,9 +412,9 @@ class _AdminManageCodesScreenState extends State<AdminManageCodesScreen> {
                                   Text(
                                     '⏱️ تاريخ التفعيل: ${_formatTimestamp(usedAt)}',
                                   ),
-                                  if (teacherData?['subscription'] != null) ...[
+                                  if (subscriptionEndDate != null) ...[
                                     Text(
-                                      '📅 تاريخ الانتهاء الحالي: ${_formatTimestamp(teacherData!['subscription']['endDate'])}',
+                                      '📅 تاريخ الانتهاء الحالي: ${_formatTimestamp(subscriptionEndDate)}',
                                       style: const TextStyle(
                                         color: Colors.deepOrange,
                                         fontWeight: FontWeight.bold,

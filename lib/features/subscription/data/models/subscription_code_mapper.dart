@@ -14,7 +14,7 @@ class SubscriptionCodeMapper {
       durationDays: (data['durationDays'] as num?)?.toInt() ?? 0,
       plan: data['plan'] ?? 'Pro',
       maxAssistants: (data['maxAssistants'] as num?)?.toInt() ?? 2,
-      used: data['used'] ?? false,
+      used: data['used'] ?? data['isUsed'] ?? false,
       usedBy: data['usedBy'],
       usedAt: (data['usedAt'] as Timestamp?)?.toDate(),
     );
