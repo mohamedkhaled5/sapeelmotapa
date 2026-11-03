@@ -1,6 +1,6 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:seba/features/parent/parent_auth_dependencies.dart';
 
 const _kPrimary = Color(0xFF4F46E5);
 const _kNavy = Color(0xFF0F172A);
@@ -34,31 +34,29 @@ class _ParentRegisterScreenState extends State<ParentRegisterScreen> {
 
   Future<void> _register() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() { _busy = true; _error = null; });
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
-      final credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: _emailController.text.trim(),
+      final name = _nameController.text.trim();
+      await ParentAuthDependencies.registerParent(
+        name: name,
+        email: _emailController.text,
         password: _passwordController.text,
       );
-      final user = credential.user!;
-      final name = _nameController.text.trim();
-      await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-        'uid': user.uid,
-        'name': name,
-        'email': user.email,
-        'role': 'parent',
-        'createdAt': FieldValue.serverTimestamp(),
-      });
       if (!mounted) return;
       Navigator.of(context).popUntil((route) => route.isFirst);
     } on FirebaseAuthException catch (error) {
       if (mounted) {
-        setState(() => _error = switch (error.code) {
-        'email-already-in-use' => 'هذا البريد مسجل بالفعل',
-        'weak-password' => 'كلمة المرور ضعيفة',
-        'invalid-email' => 'البريد الإلكتروني غير صحيح',
-        _ => 'تعذر إنشاء الحساب، حاول مرة أخرى',
-      });
+        setState(
+          () => _error = switch (error.code) {
+            'email-already-in-use' => 'هذا البريد مسجل بالفعل',
+            'weak-password' => 'كلمة المرور ضعيفة',
+            'invalid-email' => 'البريد الإلكتروني غير صحيح',
+            _ => 'تعذر إنشاء الحساب، حاول مرة أخرى',
+          },
+        );
       }
     } catch (_) {
       if (mounted) setState(() => _error = 'تعذر إنشاء الحساب، حاول مرة أخرى');
@@ -117,13 +115,28 @@ class _ParentRegisterScreenState extends State<ParentRegisterScreen> {
                   style: TextStyle(color: Colors.black54, fontFamily: 'cairo'),
                 ),
                 const SizedBox(height: 28),
-                _field(_nameController, 'الاسم', textCapitalization: TextCapitalization.words),
+                _field(
+                  _nameController,
+                  'الاسم',
+                  textCapitalization: TextCapitalization.words,
+                ),
                 const SizedBox(height: 14),
-                _field(_emailController, 'البريد الإلكتروني', keyboardType: TextInputType.emailAddress),
+                _field(
+                  _emailController,
+                  'البريد الإلكتروني',
+                  keyboardType: TextInputType.emailAddress,
+                ),
                 const SizedBox(height: 14),
                 _field(_passwordController, 'كلمة المرور', obscure: true),
                 const SizedBox(height: 14),
-                _field(_confirmController, 'تأكيد كلمة المرور', obscure: true, validator: (value) => value != _passwordController.text ? 'كلمتا المرور غير متطابقتين' : null),
+                _field(
+                  _confirmController,
+                  'تأكيد كلمة المرور',
+                  obscure: true,
+                  validator: (value) => value != _passwordController.text
+                      ? 'كلمتا المرور غير متطابقتين'
+                      : null,
+                ),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
                   Text(_error!, style: const TextStyle(color: Colors.red)),
@@ -133,13 +146,28 @@ class _ParentRegisterScreenState extends State<ParentRegisterScreen> {
                   width: double.infinity,
                   height: 50,
                   child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: _kPrimary, foregroundColor: Colors.white),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _kPrimary,
+                      foregroundColor: Colors.white,
+                    ),
                     onPressed: _busy ? null : _register,
-                    child: _busy ? const CircularProgressIndicator(color: Colors.white) : const Text('إنشاء الحساب', style: TextStyle(fontFamily: 'cairo', fontWeight: FontWeight.bold)),
+                    child: _busy
+                        ? const CircularProgressIndicator(color: Colors.white)
+                        : const Text(
+                            'إنشاء الحساب',
+                            style: TextStyle(
+                              fontFamily: 'cairo',
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text('سيتم استخدام الكود الذي يرسله المدرس لربط أبنائك بحسابك.', textAlign: TextAlign.center, style: TextStyle(fontFamily: 'cairo', color: _kHint)),
+                const Text(
+                  'سيتم استخدام الكود الذي يرسله المدرس لربط أبنائك بحسابك.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontFamily: 'cairo', color: _kHint),
+                ),
               ],
             ),
           ),
@@ -160,7 +188,13 @@ class _ParentRegisterScreenState extends State<ParentRegisterScreen> {
     obscureText: obscure,
     keyboardType: keyboardType,
     textCapitalization: textCapitalization,
-    decoration: InputDecoration(labelText: label, border: OutlineInputBorder(borderRadius: BorderRadius.circular(14))),
-    validator: validator ?? (value) => value == null || value.trim().isEmpty ? 'هذا الحقل مطلوب' : null,
+    decoration: InputDecoration(
+      labelText: label,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    validator:
+        validator ??
+        (value) =>
+            value == null || value.trim().isEmpty ? 'هذا الحقل مطلوب' : null,
   );
 }

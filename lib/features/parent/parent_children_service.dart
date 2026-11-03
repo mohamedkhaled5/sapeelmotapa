@@ -1,72 +1,28 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:seba/features/parent/domain/entities/child_link.dart';
+import 'package:seba/features/parent/parent_children_dependencies.dart';
 
-/// Minimal read-only link from a parent account to one teacher's student.
-class ChildLink {
-  const ChildLink({
-    required this.studentCode,
-    required this.teacherId,
-    required this.studentId,
-  });
-
-  final String studentCode;
-  final String teacherId;
-  final String studentId;
-
-  factory ChildLink.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final data = doc.data() ?? const <String, dynamic>{};
-    return ChildLink(
-      studentCode: data['studentCode'] as String? ?? '',
-      teacherId: data['teacherId'] as String? ?? '',
-      studentId: data['studentId'] as String? ?? '',
-    );
-  }
-}
+export 'package:seba/features/parent/domain/entities/child_link.dart';
 
 class ParentChildrenService {
-  ParentChildrenService({
-    required this.parentUid,
-    FirebaseFirestore? firestore,
-  }) : _firestore = firestore ?? FirebaseFirestore.instance;
+  const ParentChildrenService({required this.parentUid});
 
   final String parentUid;
-  final FirebaseFirestore _firestore;
 
-  CollectionReference<Map<String, dynamic>> get _children => _firestore
-      .collection('users')
-      .doc(parentUid)
-      .collection('children');
-
-  Future<void> addChild({required String studentCode}) async {
-    final normalizedCode = studentCode.trim().toUpperCase();
-    final codeSnapshot = await _firestore
-        .collection('studentCodes')
-        .doc(normalizedCode)
-        .get();
-    if (!codeSnapshot.exists) throw const InvalidStudentCodeException();
-
-    final data = codeSnapshot.data()!;
-    final teacherId = data['teacherId'] as String?;
-    final studentId = data['studentId'] as String?;
-    if (teacherId == null || studentId == null) {
-      throw const InvalidStudentCodeException();
-    }
-
-    // One parent card per (teacher, student); group membership is shown as tabs.
-    await _children.doc('${teacherId}_$studentId').set({
-      'studentCode': normalizedCode,
-      'teacherId': teacherId,
-      'studentId': studentId,
-      'addedAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+  Future<void> addChild({required String studentCode}) {
+    return ParentChildrenDependencies.addChild(
+      parentUid: parentUid,
+      studentCode: studentCode,
+    );
   }
 
-  Stream<List<ChildLink>> childrenStream() => _children.snapshots().map(
-    (snapshot) => snapshot.docs.map(ChildLink.fromFirestore).toList(),
-  );
+  Stream<List<ChildLink>> childrenStream() {
+    return ParentChildrenDependencies.watchChildren(parentUid);
+  }
 
-  Future<void> removeChild(String childDocId) => _children.doc(childDocId).delete();
-}
-
-class InvalidStudentCodeException implements Exception {
-  const InvalidStudentCodeException();
+  Future<void> removeChild(String childDocId) {
+    return ParentChildrenDependencies.removeChild(
+      parentUid: parentUid,
+      childDocumentId: childDocId,
+    );
+  }
 }
