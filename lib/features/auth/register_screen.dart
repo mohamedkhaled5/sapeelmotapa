@@ -139,6 +139,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         'البريد الإلكتروني مستخدم بالفعل',
       AuthenticationFailure.weakPassword => 'كلمة المرور ضعيفة جدًا',
       AuthenticationFailure.invalidEmail => 'البريد الإلكتروني غير صحيح',
+      AuthenticationFailure.userNotFound => 'حدث خطأ، حاول مرة أخرى',
       AuthenticationFailure.unknown => 'حدث خطأ، حاول مرة أخرى',
     };
   }

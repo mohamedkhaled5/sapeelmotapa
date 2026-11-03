@@ -48,6 +48,10 @@ void main() {
       AuthenticationFailure.invalidEmail,
     );
     expect(
+      AuthenticationException.fromAuthCode('user-not-found').failure,
+      AuthenticationFailure.userNotFound,
+    );
+    expect(
       AuthenticationException.fromAuthCode('other').failure,
       AuthenticationFailure.unknown,
     );

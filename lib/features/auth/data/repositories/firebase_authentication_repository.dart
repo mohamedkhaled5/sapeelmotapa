@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:seba/features/auth/domain/entities/registered_user.dart';
+import 'package:seba/features/auth/domain/exceptions/authentication_exception.dart';
 import 'package:seba/features/auth/domain/exceptions/email_verification_exception.dart';
 import 'package:seba/features/auth/domain/exceptions/email_verification_required_exception.dart';
 import 'package:seba/features/auth/domain/repositories/authentication_repository.dart';
@@ -227,7 +228,11 @@ class FirebaseAuthenticationRepository implements AuthenticationRepository {
   Future<void> signOut() => _auth.signOut();
 
   @override
-  Future<void> resetPassword(String email) {
-    return _auth.sendPasswordResetEmail(email: email.trim());
+  Future<void> resetPassword(String email) async {
+    try {
+      await _auth.sendPasswordResetEmail(email: email.trim());
+    } on FirebaseAuthException catch (error) {
+      throw AuthenticationException.fromAuthCode(error.code);
+    }
   }
 }

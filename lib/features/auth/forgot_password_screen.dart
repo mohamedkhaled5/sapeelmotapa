@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:seba/features/auth/auth_dependencies.dart';
+import 'package:seba/features/auth/domain/exceptions/authentication_exception.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -33,16 +33,18 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
     try {
       await AuthDependencies.resetPassword(emailController.text.trim());
+      if (!mounted) return;
       setState(() {
         isError = false;
         message = "تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني";
       });
-    } on FirebaseAuthException catch (e) {
+    } on AuthenticationException catch (error) {
+      if (!mounted) return;
       setState(() {
         isError = true;
-        message = e.code == 'user-not-found'
-            ? "لا يوجد حساب بهذا البريد الإلكتروني"
-            : "حدث خطأ، حاول مرة أخرى";
+        message = error.failure == AuthenticationFailure.userNotFound
+            ? 'لا يوجد حساب بهذا البريد الإلكتروني'
+            : 'حدث خطأ، حاول مرة أخرى';
       });
     } finally {
       if (mounted) setState(() => isLoading = false);
