@@ -11,6 +11,22 @@ class FetchUserProfileUseCase {
   Future<RegisteredUser?> call(String uid) => _repository.fetchUser(uid);
 }
 
+class WatchUserProfileUseCase {
+  const WatchUserProfileUseCase(this._repository);
+
+  final UserProfileRepository _repository;
+
+  Stream<RegisteredUser?> call(String uid) => _repository.watchUser(uid);
+}
+
+class WatchUserExistsUseCase {
+  const WatchUserExistsUseCase(this._repository);
+
+  final UserProfileRepository _repository;
+
+  Stream<bool> call(String uid) => _repository.watchUserExists(uid);
+}
+
 class UpdateProfileImageUseCase {
   const UpdateProfileImageUseCase(this._repository);
 

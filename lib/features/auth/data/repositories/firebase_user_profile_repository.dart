@@ -20,18 +20,7 @@ class FirebaseUserProfileRepository implements UserProfileRepository {
     final document = await _users.doc(uid).get();
     if (!document.exists) return null;
 
-    final data = document.data()!;
-    final user = RegisteredUser(
-      uid: document.id,
-      name: data['name'] as String? ?? '',
-      email: data['email'] as String? ?? '',
-      role: data['role'] as String? ?? 'teacher',
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
-      inviteCode: data['inviteCode'] as String?,
-      teacherId: data['teacherId'] as String?,
-      status: data['status'] as String?,
-      permissions: Map<String, bool>.from(data['permissions'] ?? const {}),
-    );
+    final user = _mapUser(document);
 
     if (user.role == 'assistant' && user.teacherId != null) {
       final teacherDocument = await _users.doc(user.teacherId).get();
@@ -49,6 +38,34 @@ class FirebaseUserProfileRepository implements UserProfileRepository {
     }
 
     return user;
+  }
+
+  @override
+  Stream<RegisteredUser?> watchUser(String uid) {
+    return _users
+        .doc(uid)
+        .snapshots()
+        .map((document) => document.exists ? _mapUser(document) : null);
+  }
+
+  @override
+  Stream<bool> watchUserExists(String uid) {
+    return _users.doc(uid).snapshots().map((document) => document.exists);
+  }
+
+  RegisteredUser _mapUser(DocumentSnapshot<Map<String, dynamic>> document) {
+    final data = document.data() ?? const <String, dynamic>{};
+    return RegisteredUser(
+      uid: document.id,
+      name: data['name'] as String? ?? '',
+      email: data['email'] as String? ?? '',
+      role: data['role'] as String? ?? 'teacher',
+      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+      inviteCode: data['inviteCode'] as String?,
+      teacherId: data['teacherId'] as String?,
+      status: data['status'] as String?,
+      permissions: Map<String, bool>.from(data['permissions'] ?? const {}),
+    );
   }
 
   @override

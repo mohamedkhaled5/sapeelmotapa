@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:seba/features/assistant/app_session.dart';
@@ -68,10 +67,10 @@ class _UnverifiedAccountRouter extends StatelessWidget {
   final AuthService authService;
 
   @override
-  Widget build(BuildContext context) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-    stream: FirebaseFirestore.instance.collection('users').doc(userId).snapshots(),
+  Widget build(BuildContext context) => StreamBuilder<UserModel?>(
+    stream: authService.watchUserData(userId),
     builder: (context, snapshot) {
-      if (snapshot.hasData && snapshot.data!.exists && snapshot.data!.data()?['role'] == 'parent') {
+      if (snapshot.hasData && snapshot.data?.role == 'parent') {
         return _UserDocWatcher(userId: userId, authService: authService);
       }
       return const EmailVerificationScreen();
@@ -117,11 +116,8 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance
-          .collection('users')
-          .doc(widget.userId)
-          .snapshots(),
+    return StreamBuilder<UserModel?>(
+      stream: widget.authService.watchUserData(widget.userId),
       builder: (context, docSnapshot) {
         if (docSnapshot.hasError) {
           return _buildErrorScreen(
@@ -135,7 +131,8 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
           return _buildLoadingScreen();
         }
 
-        final exists = docSnapshot.hasData && docSnapshot.data!.exists;
+        final userModel = docSnapshot.data;
+        final exists = docSnapshot.hasData && userModel != null;
 
         if (!exists) {
           print(
@@ -145,17 +142,17 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
         }
 
         _timer?.cancel();
-        final userModel = UserModel.fromFirestore(docSnapshot.data!);
+        final user = userModel;
 
-        print('✅ تم تحميل بيانات الحساب بنجاح: role=${userModel.role}');
+        print('✅ تم تحميل بيانات الحساب بنجاح: role=${user.role}');
 
-        if (userModel.role == 'parent') {
+        if (user.role == 'parent') {
           AppSession.clear();
           return const ParentHomeScreen();
         }
 
         // ================== Admin ==================
-        if (userModel.role == 'admin') {
+        if (user.role == 'admin') {
           AppSession.setSession(
             effectiveTeacherId: widget.userId,
             role: 'admin',
@@ -165,7 +162,7 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
         }
 
         // ================== Teacher ==================
-        if (userModel.role == 'teacher') {
+        if (user.role == 'teacher') {
           AppSession.setSession(
             effectiveTeacherId: widget.userId,
             role: 'teacher',
@@ -175,25 +172,22 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
         }
 
         // ================== Assistant ==================
-        switch (userModel.status) {
+        switch (user.status) {
           case 'approved':
-            if (userModel.teacherId == null) {
+            if (user.teacherId == null) {
               return const AssistantStatusScreen(
                 kind: AssistantStatusKind.removed,
               );
             }
 
             AppSession.setSession(
-              effectiveTeacherId: userModel.teacherId!,
+              effectiveTeacherId: user.teacherId!,
               role: 'assistant',
-              permissions: userModel.permissions,
+              permissions: user.permissions,
             );
 
-            return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-              stream: FirebaseFirestore.instance
-                  .collection('users')
-                  .doc(userModel.teacherId)
-                  .snapshots(),
+            return StreamBuilder<bool>(
+              stream: widget.authService.watchUserExists(user.teacherId!),
               builder: (context, teacherDocSnapshot) {
                 if (teacherDocSnapshot.connectionState ==
                     ConnectionState.waiting) {
@@ -201,16 +195,16 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
                 }
 
                 if (!teacherDocSnapshot.hasData ||
-                    !teacherDocSnapshot.data!.exists) {
+                    !teacherDocSnapshot.data!) {
                   return const AssistantStatusScreen(
                     kind: AssistantStatusKind.removed,
                   );
                 }
 
                 AppSession.setSession(
-                  effectiveTeacherId: userModel.teacherId!,
+                  effectiveTeacherId: user.teacherId!,
                   role: 'assistant',
-                  permissions: userModel.permissions,
+                  permissions: user.permissions,
                 );
 
                 unawaited(PushNotificationService.instance.init());

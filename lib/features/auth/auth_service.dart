@@ -116,8 +116,20 @@ class AuthService {
 
   Future<UserModel?> fetchUserData(String uid) async {
     final user = await AuthDependencies.fetchUserProfile(uid);
-    if (user == null) return null;
+    return user == null ? null : _toUserModel(user);
+  }
 
+  Stream<UserModel?> watchUserData(String uid) {
+    return AuthDependencies.watchUserProfile(
+      uid,
+    ).map((user) => user == null ? null : _toUserModel(user));
+  }
+
+  Stream<bool> watchUserExists(String uid) {
+    return AuthDependencies.watchUserExists(uid);
+  }
+
+  UserModel _toUserModel(RegisteredUser user) {
     return UserModel(
       uid: user.uid,
       name: user.name,

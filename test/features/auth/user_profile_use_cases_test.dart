@@ -22,6 +22,25 @@ void main() {
     expect(repository.fetchedUid, user.uid);
   });
 
+  test('watch profile use case returns the repository stream', () {
+    final user = RegisteredUser(
+      uid: 'teacher-1',
+      name: 'Teacher',
+      email: 'teacher@example.com',
+      role: 'teacher',
+    );
+    final repository = _FakeUserProfileRepository(user: user);
+
+    expect(
+      WatchUserProfileUseCase(repository).call(user.uid),
+      same(repository.users),
+    );
+    expect(
+      WatchUserExistsUseCase(repository).call(user.uid),
+      same(repository.exists),
+    );
+  });
+
   test('update profile image use case forwards uid and file', () async {
     final imageFile = File('profile.jpg');
     final repository = _FakeUserProfileRepository();
@@ -40,6 +59,8 @@ class _FakeUserProfileRepository implements UserProfileRepository {
   _FakeUserProfileRepository({this.user});
 
   final RegisteredUser? user;
+  final users = Stream<RegisteredUser?>.value(null);
+  final exists = Stream<bool>.value(true);
   String? fetchedUid;
   String? updatedUid;
   File? updatedImage;
@@ -49,6 +70,12 @@ class _FakeUserProfileRepository implements UserProfileRepository {
     fetchedUid = uid;
     return user;
   }
+
+  @override
+  Stream<RegisteredUser?> watchUser(String uid) => users;
+
+  @override
+  Stream<bool> watchUserExists(String uid) => exists;
 
   @override
   Future<String> updateProfileImage({

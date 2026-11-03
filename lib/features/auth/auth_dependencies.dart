@@ -78,6 +78,10 @@ class AuthDependencies {
   static final fetchUserProfile = FetchUserProfileUseCase(
     _userProfileRepository,
   );
+  static final watchUserProfile = WatchUserProfileUseCase(
+    _userProfileRepository,
+  );
+  static final watchUserExists = WatchUserExistsUseCase(_userProfileRepository);
   static final updateProfileImage = UpdateProfileImageUseCase(
     _userProfileRepository,
   );
