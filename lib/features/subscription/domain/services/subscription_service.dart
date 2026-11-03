@@ -1,5 +1,6 @@
 // lib/features/subscription/domain/services/subscription_service.dart
 import 'package:seba/features/subscription/domain/models/subscription_model.dart';
+import 'package:seba/features/subscription/domain/models/subscription_account.dart';
 import 'package:seba/features/subscription/domain/repositories/subscription_repository.dart';
 
 class SubscriptionService {
@@ -7,6 +8,10 @@ class SubscriptionService {
 
   SubscriptionService({required SubscriptionRepository repository})
     : _repository = repository;
+
+  Future<SubscriptionAccount?> getCurrentAccount() {
+    return _repository.getCurrentAccount();
+  }
 
   /// فحص وتفعيل كود لمدرس مسجل حالياً داخل التطبيق
   // في subscription_service.dart

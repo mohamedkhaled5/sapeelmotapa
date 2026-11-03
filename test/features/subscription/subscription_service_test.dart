@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seba/features/subscription/data/models/subscription_model_mapper.dart';
+import 'package:seba/features/subscription/domain/models/subscription_account.dart';
 import 'package:seba/features/subscription/domain/models/subscription_code_model.dart';
 import 'package:seba/features/subscription/domain/models/subscription_model.dart';
 import 'package:seba/features/subscription/domain/repositories/subscription_repository.dart';
@@ -54,6 +55,17 @@ void main() {
       },
     );
 
+    test('loads the current account through the repository', () async {
+      const account = SubscriptionAccount(
+        uid: 'teacher-1',
+        profileExists: true,
+        role: 'teacher',
+      );
+      repository.currentAccount = account;
+
+      expect(await service.getCurrentAccount(), same(account));
+    });
+
     test('rejects empty codes without querying the repository', () async {
       await expectLater(
         service.redeemCode(uid: 'teacher-1', inputCode: '  '),
@@ -81,10 +93,14 @@ void main() {
 }
 
 class _FakeSubscriptionRepository implements SubscriptionRepository {
+  SubscriptionAccount? currentAccount;
   SubscriptionCodeModel? codeToReturn;
   String? lookedUpCode;
   String? redeemedUid;
   SubscriptionCodeModel? redeemedCode;
+
+  @override
+  Future<SubscriptionAccount?> getCurrentAccount() async => currentAccount;
 
   @override
   Future<SubscriptionCodeModel?> getSubscriptionCode(String code) async {

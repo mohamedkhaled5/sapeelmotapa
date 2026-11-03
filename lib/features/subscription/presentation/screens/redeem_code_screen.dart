@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:seba/features/subscription/domain/exceptions/subscription_data_exception.dart';
 import 'package:seba/features/subscription/subscription_dependencies.dart';
 
 class RedeemCodeScreen extends StatefulWidget {
@@ -19,21 +19,11 @@ class _RedeemCodeScreenState extends State<RedeemCodeScreen> {
   String? _successMessage;
 
   // ✅ دالة تحديث بيانات المستخدم (مرة واحدة فقط)
-  Future<void> _refreshUserData() async {
+  Future<void> _refreshUserData(String uid) async {
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) return;
-
-      final userDoc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .get();
-
-      if (userDoc.exists) {
-        final userData = userDoc.data();
-        if (userData != null && userData['subscription'] != null) {
-          print('✅ تم تحديث بيانات الاشتراك: ${userData['subscription']}');
-        }
+      final subscription = await _subscriptionService.getSubscription(uid);
+      if (subscription != null) {
+        print('✅ تم تحديث بيانات الاشتراك: $subscription');
       }
     } catch (e) {
       print('❌ خطأ في تحديث البيانات: $e');
@@ -61,17 +51,12 @@ class _RedeemCodeScreenState extends State<RedeemCodeScreen> {
     });
 
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) {
+      final account = await _subscriptionService.getCurrentAccount();
+      if (account == null) {
         throw Exception('يجب تسجيل الدخول أولاً');
       }
 
-      final userDoc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .get();
-
-      if (!userDoc.exists) {
+      if (!account.profileExists) {
         print('❌ مستند حساب المدرس غير موجود في Firestore.');
         throw Exception(
           'بيانات المستخدم غير موجودة في Firestore. '
@@ -79,8 +64,7 @@ class _RedeemCodeScreenState extends State<RedeemCodeScreen> {
         );
       }
 
-      final userData = userDoc.data()!;
-      final role = userData['role'] as String? ?? '';
+      final role = account.role;
 
       print('👤 دور المستخدم: $role');
 
@@ -92,7 +76,7 @@ class _RedeemCodeScreenState extends State<RedeemCodeScreen> {
 
       operation = 'قراءة كود الاشتراك وتفعيله';
       print('🚀 بدء قراءة كود الاشتراك وتفعيله.');
-      await _subscriptionService.redeemCode(uid: user.uid, inputCode: code);
+      await _subscriptionService.redeemCode(uid: account.uid, inputCode: code);
       print('✅ بعد استدعاء redeemCode — كل حاجة سليمة');
 
       if (!mounted) return;
@@ -103,7 +87,7 @@ class _RedeemCodeScreenState extends State<RedeemCodeScreen> {
         _codeController.clear();
       });
 
-      await _refreshUserData();
+      await _refreshUserData(account.uid);
 
       Future.delayed(const Duration(seconds: 2), () {
         if (mounted) {
@@ -123,10 +107,23 @@ class _RedeemCodeScreenState extends State<RedeemCodeScreen> {
       String rawMsg = e.toString();
       String errorMsg = rawMsg.replaceAll('Exception: ', '');
 
-      if (e is FirebaseException) {
-        errorMsg = 'فشل $operation (Firestore: ${e.code}).';
-        if (e.message != null && e.message!.isNotEmpty) {
-          errorMsg = '$errorMsg\n${e.message}';
+      final String? firestoreCode;
+      final String? firestoreMessage;
+      if (e is SubscriptionDataException) {
+        firestoreCode = e.code;
+        firestoreMessage = e.message;
+      } else if (e is FirebaseException) {
+        firestoreCode = e.code;
+        firestoreMessage = e.message;
+      } else {
+        firestoreCode = null;
+        firestoreMessage = null;
+      }
+
+      if (firestoreCode != null) {
+        errorMsg = 'فشل $operation (Firestore: $firestoreCode).';
+        if (firestoreMessage != null && firestoreMessage.isNotEmpty) {
+          errorMsg = '$errorMsg\n$firestoreMessage';
         }
       } else if (rawMsg.toLowerCase().contains('permission-denied') ||
           rawMsg.toLowerCase().contains('firestore: permission') ||

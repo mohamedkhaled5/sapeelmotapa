@@ -1,8 +1,11 @@
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:seba/features/subscription/data/models/subscription_code_mapper.dart';
 import 'package:seba/features/subscription/data/models/subscription_model_mapper.dart';
+import 'package:seba/features/subscription/domain/exceptions/subscription_data_exception.dart';
+import 'package:seba/features/subscription/domain/models/subscription_account.dart';
 import 'package:seba/features/subscription/domain/models/subscription_code_model.dart';
 import 'package:seba/features/subscription/domain/models/subscription_model.dart';
 import 'package:seba/features/subscription/domain/repositories/subscription_repository.dart'
@@ -10,9 +13,11 @@ import 'package:seba/features/subscription/domain/repositories/subscription_repo
 
 class SubscriptionRepository implements domain.SubscriptionRepository {
   final FirebaseFirestore _firestore;
+  final FirebaseAuth _auth;
 
-  SubscriptionRepository({FirebaseFirestore? firestore})
-    : _firestore = firestore ?? FirebaseFirestore.instance;
+  SubscriptionRepository({FirebaseFirestore? firestore, FirebaseAuth? auth})
+    : _firestore = firestore ?? FirebaseFirestore.instance,
+      _auth = auth ?? FirebaseAuth.instance;
 
   /// دالة توليد نص عشوائي قوي للأكواد (مثل: SB-9X2K4P)
   String generateRandomCode({int length = 6}) {
@@ -205,9 +210,29 @@ class SubscriptionRepository implements domain.SubscriptionRepository {
       }
 
       return SubscriptionCodeMapper.fromFirestore(snapshot);
-    } catch (e) {
-      print('❌ خطأ في getSubscriptionCode: $e');
+    } on FirebaseException catch (error) {
+      print('❌ خطأ في getSubscriptionCode: $error');
+      throw SubscriptionDataException(code: error.code, message: error.message);
+    } catch (error) {
+      print('❌ خطأ في getSubscriptionCode: $error');
       rethrow;
+    }
+  }
+
+  @override
+  Future<SubscriptionAccount?> getCurrentAccount() async {
+    final user = _auth.currentUser;
+    if (user == null) return null;
+
+    try {
+      final snapshot = await _firestore.collection('users').doc(user.uid).get();
+      return SubscriptionAccount(
+        uid: user.uid,
+        profileExists: snapshot.exists,
+        role: snapshot.data()?['role'] as String? ?? '',
+      );
+    } on FirebaseException catch (error) {
+      throw SubscriptionDataException(code: error.code, message: error.message);
     }
   }
 
