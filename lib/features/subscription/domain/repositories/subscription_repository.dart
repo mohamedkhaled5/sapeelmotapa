@@ -37,6 +37,13 @@ abstract interface class SubscriptionRepository {
     required int maxAssistants,
   });
 
+  Future<void> registerWithSubscriptionCode({
+    required String uid,
+    required String name,
+    required String email,
+    required SubscriptionCodeModel codeModel,
+  });
+
   Future<SubscriptionCodeModel?> getSubscriptionCode(String code);
 
   Future<SubscriptionModel?> getUserSubscription(String uid);

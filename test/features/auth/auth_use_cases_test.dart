@@ -1,17 +1,58 @@
 import 'package:seba/features/auth/domain/entities/registered_user.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:seba/features/auth/domain/exceptions/authentication_exception.dart';
 import 'package:seba/features/auth/domain/exceptions/email_verification_exception.dart';
 import 'package:seba/features/auth/domain/repositories/authentication_repository.dart';
+import 'package:seba/features/auth/domain/repositories/teacher_subscription_registration_repository.dart';
 import 'package:seba/features/auth/domain/usecases/email_verification_use_cases.dart';
 import 'package:seba/features/auth/domain/usecases/login_use_case.dart';
 import 'package:seba/features/auth/domain/usecases/register_assistant_use_case.dart';
 import 'package:seba/features/auth/domain/usecases/register_teacher_use_case.dart';
+import 'package:seba/features/auth/domain/usecases/register_teacher_with_subscription_code_use_case.dart';
 import 'package:seba/features/auth/domain/usecases/resend_verification_email_use_case.dart';
 import 'package:seba/features/auth/domain/usecases/reset_password_use_case.dart';
 import 'package:seba/features/auth/domain/usecases/sign_in_with_google_use_case.dart';
 import 'package:seba/features/auth/domain/usecases/sign_out_google_use_case.dart';
 
 void main() {
+  test(
+    'teacher subscription registration use case forwards all registration data',
+    () async {
+      final repository = _FakeTeacherSubscriptionRegistrationRepository();
+
+      await RegisterTeacherWithSubscriptionCodeUseCase(repository).call(
+        name: 'Teacher',
+        email: ' teacher@example.com ',
+        password: 'secret',
+        subscriptionCode: ' CODE-1 ',
+      );
+
+      expect(repository.name, 'Teacher');
+      expect(repository.email, ' teacher@example.com ');
+      expect(repository.password, 'secret');
+      expect(repository.subscriptionCode, ' CODE-1 ');
+    },
+  );
+
+  test('authentication exception maps known Firebase auth errors', () {
+    expect(
+      AuthenticationException.fromAuthCode('email-already-in-use').failure,
+      AuthenticationFailure.emailAlreadyInUse,
+    );
+    expect(
+      AuthenticationException.fromAuthCode('weak-password').failure,
+      AuthenticationFailure.weakPassword,
+    );
+    expect(
+      AuthenticationException.fromAuthCode('invalid-email').failure,
+      AuthenticationFailure.invalidEmail,
+    );
+    expect(
+      AuthenticationException.fromAuthCode('other').failure,
+      AuthenticationFailure.unknown,
+    );
+  });
+
   test('teacher registration use case forwards registration details', () async {
     final repository = _FakeAuthenticationRepository();
 
@@ -119,6 +160,27 @@ void main() {
       expect(repository.resetEmail, ' teacher@example.com ');
     },
   );
+}
+
+class _FakeTeacherSubscriptionRegistrationRepository
+    implements TeacherSubscriptionRegistrationRepository {
+  String? name;
+  String? email;
+  String? password;
+  String? subscriptionCode;
+
+  @override
+  Future<void> register({
+    required String name,
+    required String email,
+    required String password,
+    required String subscriptionCode,
+  }) async {
+    this.name = name;
+    this.email = email;
+    this.password = password;
+    this.subscriptionCode = subscriptionCode;
+  }
 }
 
 class _FakeAuthenticationRepository implements AuthenticationRepository {

@@ -250,6 +250,14 @@ class _FakeSubscriptionRepository implements SubscriptionRepository {
   }
 
   @override
+  Future<void> registerWithSubscriptionCode({
+    required String uid,
+    required String name,
+    required String email,
+    required SubscriptionCodeModel codeModel,
+  }) async {}
+
+  @override
   Future<SubscriptionCodeModel?> getSubscriptionCode(String code) async {
     lookedUpCode = code;
     return codeToReturn;

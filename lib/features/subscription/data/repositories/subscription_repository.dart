@@ -75,6 +75,7 @@ class SubscriptionRepository implements domain.SubscriptionRepository {
   ///    و inviteCodes update قاعدتها بتاعته isAdmin بس → Permission Denied
   ///    وكل الـ Transaction بتفشل والـ users/uid ما بيتكتبش أصلاً.
   /// 3. إضافة inviteCode لمستند users/{uid} زي ما بيتعمل في registerTeacher العادي.
+  @override
   Future<void> registerWithSubscriptionCode({
     required String uid,
     required String name,

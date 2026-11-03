@@ -1,8 +1,8 @@
 import 'package:awesome_dialog/awesome_dialog.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:seba/features/auth/auth_service.dart';
-import 'package:seba/features/subscription/data/repositories/subscription_repository.dart';
+import 'package:seba/features/auth/auth_dependencies.dart';
+import 'package:seba/features/auth/domain/exceptions/authentication_exception.dart';
 
 enum _AccountRole { teacher, assistant }
 
@@ -19,7 +19,6 @@ class RegisterScreen extends StatefulWidget {
 class _RegisterScreenState extends State<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _authService = AuthService();
-  final _subscriptionRepository = SubscriptionRepository();
 
   late _AccountRole selectedRole;
 
@@ -86,8 +85,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
         await _registerAssistant();
       }
       registrationSucceeded = true;
-    } on FirebaseAuthException catch (e) {
-      setState(() => errorMessage = _mapAuthError(e.code));
+    } on AuthenticationException catch (error) {
+      setState(() => errorMessage = _mapAuthError(error.failure));
     } catch (e) {
       setState(
         () => errorMessage = e.toString().replaceFirst('Exception: ', ''),
@@ -109,56 +108,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   /// 1. تسجيل المدرس ومقاطعة العملية للتأكد من كود الاشتراك
-  Future<void> _registerTeacher() async {
-    final name = nameController.text.trim();
-    final email = emailController.text.trim();
-    final password = passwordController.text;
-    final inputCode = subscriptionCodeController.text.trim();
-
-    UserCredential? userCredential;
-    var accountDataCreated = false;
-
-    try {
-      // 1. إنشاء الحساب في Firebase Authentication
-      userCredential = await FirebaseAuth.instance
-          .createUserWithEmailAndPassword(email: email, password: password);
-
-      final uid = userCredential.user!.uid;
-
-      // 2. الآن المستخدم authenticated
-      // لذلك يستطيع قراءة subscription_codes/{code}
-      final codeModel = await _subscriptionRepository.getSubscriptionCode(
-        inputCode,
-      );
-
-      // 3. التحقق من الكود
-      if (codeModel == null || codeModel.used) {
-        throw Exception('كود الاشتراك غير صحيح أو تم استخدامه من قبل');
-      }
-
-      // 4. تفعيل الكود + إنشاء users/{uid}
-      await _subscriptionRepository.registerWithSubscriptionCode(
-        uid: uid,
-        name: name,
-        email: email,
-        codeModel: codeModel,
-      );
-      accountDataCreated = true;
-      await userCredential.user!.sendEmailVerification();
-      await FirebaseAuth.instance.signOut();
-    } catch (e) {
-      // لو فشلت العملية بعد إنشاء Auth
-      // نحاول حذف حساب Auth حتى لا يبقى حساب ناقص
-      if (accountDataCreated) {
-        await FirebaseAuth.instance.signOut();
-      } else if (userCredential?.user != null) {
-        try {
-          await userCredential!.user!.delete();
-        } catch (_) {}
-      }
-
-      rethrow;
-    }
+  Future<void> _registerTeacher() {
+    return AuthDependencies.registerTeacherWithSubscriptionCode(
+      name: nameController.text.trim(),
+      email: emailController.text.trim(),
+      password: passwordController.text,
+      subscriptionCode: subscriptionCodeController.text.trim(),
+    );
   }
 
   /// 2. تسجيل المساعد عبر AuthService
@@ -175,20 +131,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
       password: password,
       inviteCode: inviteCode,
     );
-
   }
 
-  String _mapAuthError(String code) {
-    switch (code) {
-      case 'email-already-in-use':
-        return "البريد الإلكتروني مستخدم بالفعل";
-      case 'weak-password':
-        return "كلمة المرور ضعيفة جدًا";
-      case 'invalid-email':
-        return "البريد الإلكتروني غير صحيح";
-      default:
-        return "حدث خطأ، حاول مرة أخرى";
-    }
+  String _mapAuthError(AuthenticationFailure failure) {
+    return switch (failure) {
+      AuthenticationFailure.emailAlreadyInUse =>
+        'البريد الإلكتروني مستخدم بالفعل',
+      AuthenticationFailure.weakPassword => 'كلمة المرور ضعيفة جدًا',
+      AuthenticationFailure.invalidEmail => 'البريد الإلكتروني غير صحيح',
+      AuthenticationFailure.unknown => 'حدث خطأ، حاول مرة أخرى',
+    };
   }
 
   InputDecoration _inputDecoration({

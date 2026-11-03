@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/auth/auth_dependencies.dart';
 import 'package:seba/features/auth/domain/entities/registered_user.dart';
+import 'package:seba/features/auth/domain/exceptions/authentication_exception.dart';
 import 'package:seba/model/user_model.dart';
 import 'dart:io';
 
@@ -54,12 +55,17 @@ class AuthService {
     required String password,
     required String inviteCode,
   }) async {
-    final user = await AuthDependencies.registerAssistant(
-      name: name,
-      email: email,
-      password: password,
-      inviteCode: inviteCode,
-    );
+    final RegisteredUser user;
+    try {
+      user = await AuthDependencies.registerAssistant(
+        name: name,
+        email: email,
+        password: password,
+        inviteCode: inviteCode,
+      );
+    } on FirebaseAuthException catch (error) {
+      throw AuthenticationException.fromAuthCode(error.code);
+    }
     return UserModel(
       uid: user.uid,
       name: user.name,

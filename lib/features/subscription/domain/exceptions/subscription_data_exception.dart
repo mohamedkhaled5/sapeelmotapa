@@ -3,4 +3,9 @@ class SubscriptionDataException implements Exception {
 
   final String code;
   final String? message;
+
+  @override
+  String toString() => message == null || message!.isEmpty
+      ? 'Firestore error ($code)'
+      : 'Firestore error ($code): $message';
 }
