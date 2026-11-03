@@ -1,6 +1,8 @@
 import 'package:seba/features/auth/data/repositories/firebase_authentication_repository.dart';
 import 'package:seba/features/auth/data/repositories/firebase_assistant_repository.dart';
+import 'package:seba/features/auth/data/repositories/firebase_user_profile_repository.dart';
 import 'package:seba/features/auth/domain/usecases/assistant_use_cases.dart';
+import 'package:seba/features/auth/domain/usecases/user_profile_use_cases.dart';
 import 'package:seba/features/auth/domain/usecases/login_use_case.dart';
 import 'package:seba/features/auth/domain/usecases/register_assistant_use_case.dart';
 import 'package:seba/features/auth/domain/usecases/register_teacher_use_case.dart';
@@ -14,6 +16,7 @@ class AuthDependencies {
 
   static final _authenticationRepository = FirebaseAuthenticationRepository();
   static final _assistantRepository = FirebaseAssistantRepository();
+  static final _userProfileRepository = FirebaseUserProfileRepository();
 
   static final login = LoginUseCase(_authenticationRepository);
   static final registerTeacher = RegisterTeacherUseCase(
@@ -48,5 +51,11 @@ class AuthDependencies {
   );
   static final unlinkFromTeacher = UnlinkFromTeacherUseCase(
     _assistantRepository,
+  );
+  static final fetchUserProfile = FetchUserProfileUseCase(
+    _userProfileRepository,
+  );
+  static final updateProfileImage = UpdateProfileImageUseCase(
+    _userProfileRepository,
   );
 }

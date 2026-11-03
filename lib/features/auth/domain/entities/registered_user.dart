@@ -4,6 +4,7 @@ class RegisteredUser {
     required this.name,
     required this.email,
     required this.role,
+    this.createdAt,
     this.inviteCode,
     this.teacherId,
     this.status,
@@ -14,6 +15,7 @@ class RegisteredUser {
   final String name;
   final String email;
   final String role;
+  final DateTime? createdAt;
   final String? inviteCode;
   final String? teacherId;
   final String? status;

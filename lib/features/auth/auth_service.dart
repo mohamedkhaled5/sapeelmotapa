@@ -1,19 +1,14 @@
-import 'dart:convert';
-
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/auth/auth_dependencies.dart';
 import 'package:seba/features/auth/domain/entities/registered_user.dart';
 import 'package:seba/model/user_model.dart';
 import 'dart:io';
-import 'package:flutter_image_compress/flutter_image_compress.dart';
 
 export 'package:seba/features/auth/domain/exceptions/email_verification_required_exception.dart';
 
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   // uploadProfileImage=====================
   /// رفع صورة شخصية جديدة للمستخدم وتحديث رابطها في Firestore و FirebaseAuth
@@ -23,34 +18,7 @@ class AuthService {
   Future<String> updateProfileImage(File imageFile) async {
     final uid = _auth.currentUser?.uid;
     if (uid == null) throw Exception('المستخدم غير مسجل دخول');
-
-    try {
-      // 1. ضغط الصورة
-      final compressedBytes = await FlutterImageCompress.compressWithFile(
-        imageFile.absolute.path,
-        minWidth: 200,
-        minHeight: 200,
-        quality: 50,
-      );
-
-      if (compressedBytes == null) {
-        throw Exception('فشل في ضغط الصورة');
-      }
-
-      // 2. تحويل الـ Bytes إلى Base64 String
-      final String base64Image =
-          'data:image/jpeg;base64,${base64Encode(compressedBytes)}';
-
-      // 3. التحديث في Firestore فقط (وهو المرجع الأساسي للتطبيق)
-      await _usersCollection.doc(uid).update({'photoUrl': base64Image});
-
-      // ❌ تم إلغاء updatePhotoURL لتجنب تجاوز حد الأحرف في FirebaseAuth
-
-      return base64Image;
-    } catch (e) {
-      print('خطأ في تحويل وحفظ الصورة: $e');
-      rethrow;
-    }
+    return AuthDependencies.updateProfileImage(uid: uid, imageFile: imageFile);
   }
 
   Stream<User?> get authStateChanges => _auth.authStateChanges();
@@ -58,9 +26,6 @@ class AuthService {
   User? get currentUser => _auth.currentUser;
 
   bool get isLoggedIn => _auth.currentUser != null;
-
-  CollectionReference<Map<String, dynamic>> get _usersCollection =>
-      _firestore.collection('users');
 
   // ================== تسجيل حساب مدرس (إيميل/باسورد) ==================
   Future<UserModel> registerTeacher({
@@ -144,31 +109,20 @@ class AuthService {
   }
 
   Future<UserModel?> fetchUserData(String uid) async {
-    final doc = await _usersCollection.doc(uid).get();
-    if (!doc.exists) return null;
+    final user = await AuthDependencies.fetchUserProfile(uid);
+    if (user == null) return null;
 
-    final user = UserModel.fromFirestore(doc);
-
-    // 🔹 إذا كان المستخدم مساعداً، نتحقق من اشتراك المدرس المرتبط به
-    if (user.role == 'assistant' && user.teacherId != null) {
-      final teacherDoc = await _usersCollection.doc(user.teacherId).get();
-
-      if (teacherDoc.exists) {
-        final teacherData = teacherDoc.data();
-        final subscriptionEnd = (teacherData?['subscriptionEnd'] as Timestamp?)
-            ?.toDate();
-
-        // إذا كان اشتراك المدرس منتهياً
-        if (subscriptionEnd != null &&
-            subscriptionEnd.isBefore(DateTime.now())) {
-          throw Exception(
-            'اشتراك المدرس المرتبط بك قد انتهى. يُرجى التواصل مع المدرس لتجديد الاشتراك.',
-          );
-        }
-      }
-    }
-
-    return user;
+    return UserModel(
+      uid: user.uid,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      createdAt: user.createdAt,
+      inviteCode: user.inviteCode,
+      teacherId: user.teacherId,
+      status: user.status,
+      permissions: user.permissions,
+    );
   }
 
   /// بترجع كود الدعوة الخاص بمدرس معين. بتغطي 3 حالات:
