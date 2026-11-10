@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:seba/features/notifications/class_reminder_notification_service.dart';
 
 class NotificationSettingsScreen extends StatefulWidget {
@@ -22,6 +23,8 @@ class _NotificationSettingsScreenState
   bool _permissionGranted = false;
   int _reminderMinutes =
       ClassReminderNotificationService.defaultReminderMinutes;
+  String _notificationSound = 'default';
+  String _notificationSoundTitle = 'نغمة الجهاز الافتراضية';
   String? _error;
 
   @override
@@ -37,6 +40,8 @@ class _NotificationSettingsScreenState
       setState(() {
         _enabled = _service.enabled;
         _reminderMinutes = _service.reminderMinutes;
+        _notificationSound = _service.notificationSound;
+        _notificationSoundTitle = _service.notificationSoundTitle;
         _permissionGranted = _service.permissionGranted;
         _loading = false;
       });
@@ -52,17 +57,23 @@ class _NotificationSettingsScreenState
   Future<void> _saveSettings({
     required bool enabled,
     required int reminderMinutes,
+    required String notificationSound,
+    String? notificationSoundTitle,
   }) async {
     setState(() => _saving = true);
     try {
       final permissionGranted = await _service.updatePreferences(
         enabled: enabled,
         reminderMinutes: reminderMinutes,
+        notificationSound: notificationSound,
+        notificationSoundTitle: notificationSoundTitle,
       );
       if (!mounted) return;
       setState(() {
         _enabled = enabled;
         _reminderMinutes = reminderMinutes;
+        _notificationSound = notificationSound;
+        _notificationSoundTitle = _service.notificationSoundTitle;
         _permissionGranted = permissionGranted;
         _saving = false;
       });
@@ -88,6 +99,7 @@ class _NotificationSettingsScreenState
         await _saveSettings(
           enabled: _enabled,
           reminderMinutes: _reminderMinutes,
+          notificationSound: _notificationSound,
         );
       }
     } on Exception catch (error) {
@@ -163,6 +175,7 @@ class _NotificationSettingsScreenState
                         : (value) => _saveSettings(
                             enabled: value,
                             reminderMinutes: _reminderMinutes,
+                            notificationSound: _notificationSound,
                           ),
                     title: const Text(
                       'تذكير بمواعيد المجموعات',
@@ -240,9 +253,113 @@ class _NotificationSettingsScreenState
                                 _saveSettings(
                                   enabled: _enabled,
                                   reminderMinutes: minutes,
+                                  notificationSound: _notificationSound,
                                 );
                               },
                       ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'نغمة الإشعار',
+                        style: TextStyle(
+                          fontFamily: 'cairo',
+                          fontWeight: FontWeight.bold,
+                          color: _navy,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _service.supportsDeviceSounds
+                            ? 'اختر من نغمات الإشعارات الموجودة على جهازك.'
+                            : 'اختر نغمة الجهاز الافتراضية أو أوقف الصوت.',
+                        style: TextStyle(
+                          fontFamily: 'cairo',
+                          color: _hint,
+                          fontSize: 12,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: _notificationSound,
+                        decoration: InputDecoration(
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                        ),
+                        items: [
+                          ...ClassReminderNotificationService
+                              .soundOptions
+                              .entries
+                              .map(
+                                (option) => DropdownMenuItem(
+                                  value: option.key,
+                                  child: Text(
+                                    option.value,
+                                    style: const TextStyle(fontFamily: 'cairo'),
+                                  ),
+                                ),
+                              ),
+                          if (_notificationSound.startsWith('content://'))
+                            DropdownMenuItem(
+                              value: _notificationSound,
+                              child: Text(
+                                _notificationSoundTitle,
+                                style: const TextStyle(fontFamily: 'cairo'),
+                              ),
+                            ),
+                        ],
+                        onChanged: _saving
+                            ? null
+                            : (sound) {
+                                if (sound == null) return;
+                                _saveSettings(
+                                  enabled: _enabled,
+                                  reminderMinutes: _reminderMinutes,
+                                  notificationSound: sound,
+                                );
+                              },
+                      ),
+                      if (_service.supportsDeviceSounds) ...[
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: _saving ? null : _pickDeviceSound,
+                            icon: const Icon(Icons.music_note_rounded),
+                            label: const Text(
+                              'اختيار نغمة من الجهاز',
+                              style: TextStyle(fontFamily: 'cairo'),
+                            ),
+                          ),
+                        ),
+                        if (_notificationSound.startsWith('content://')) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'النغمة المختارة: $_notificationSoundTitle',
+                            style: const TextStyle(
+                              fontFamily: 'cairo',
+                              color: _primary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ],
                     ],
                   ),
                 ),
@@ -255,6 +372,40 @@ class _NotificationSettingsScreenState
               ],
             ),
     );
+  }
+
+  Future<void> _pickDeviceSound() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final selectedSound = await _service.pickDeviceSound();
+      if (!mounted) return;
+      if (selectedSound == null) {
+        setState(() => _saving = false);
+        return;
+      }
+
+      await _saveSettings(
+        enabled: _enabled,
+        reminderMinutes: _reminderMinutes,
+        notificationSound: selectedSound['sound']!,
+        notificationSoundTitle: selectedSound['title'],
+      );
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'تعذر فتح نغمات الجهاز: ${error.message}';
+        _saving = false;
+      });
+    } on Exception catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'تعذر اختيار نغمة الإشعار: $error';
+        _saving = false;
+      });
+    }
   }
 }
 

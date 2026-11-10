@@ -23,8 +23,16 @@ class ClassReminderNotificationService {
   static const int defaultReminderMinutes = 30;
   static const List<int> reminderOptions = [5, 10, 15, 30, 45, 60, 90, 120];
 
-  static const String _channelId = 'class_reminders';
+  static const Map<String, String> soundOptions = {
+    'default': 'نغمة الجهاز الافتراضية',
+    'silent': 'بدون صوت',
+  };
+
+  static const String _channelIdPrefix = 'class_reminders_';
   static const String _channelName = 'تذكيرات الحصص';
+  static const MethodChannel _soundChannel = MethodChannel(
+    'com.example.seba/notification_sounds',
+  );
 
   final FlutterLocalNotificationsPlugin _notifications =
       FlutterLocalNotificationsPlugin();
@@ -38,6 +46,8 @@ class ClassReminderNotificationService {
   List<GroupModel> _groups = [];
   bool _enabled = true;
   int _reminderMinutes = defaultReminderMinutes;
+  String _notificationSound = 'default';
+  String _notificationSoundTitle = 'نغمة الجهاز الافتراضية';
   bool _initialized = false;
   bool _permissionGranted = false;
   Object? initializationError;
@@ -45,6 +55,10 @@ class ClassReminderNotificationService {
 
   bool get enabled => _enabled;
   int get reminderMinutes => _reminderMinutes;
+  String get notificationSound => _notificationSound;
+  String get notificationSoundTitle => _notificationSoundTitle;
+  bool get supportsDeviceSounds =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   bool get permissionGranted => _permissionGranted;
 
   Future<void> start() async {
@@ -99,6 +113,17 @@ class ClassReminderNotificationService {
     _reminderMinutes = reminderOptions.contains(storedReminderMinutes)
         ? storedReminderMinutes!
         : defaultReminderMinutes;
+    final storedSound = _preferences!.getString('${_preferencePrefix}_sound');
+    _notificationSound =
+        storedSound != null &&
+            (soundOptions.containsKey(storedSound) ||
+                storedSound.startsWith('content://'))
+        ? storedSound
+        : 'default';
+    _notificationSoundTitle =
+        soundOptions[_notificationSound] ??
+        _preferences!.getString('${_preferencePrefix}_sound_title') ??
+        'نغمة من الجهاز';
     _permissionGranted = await requestPermission();
 
     if (generation != _sessionGeneration ||
@@ -185,12 +210,22 @@ class ClassReminderNotificationService {
   Future<bool> updatePreferences({
     required bool enabled,
     required int reminderMinutes,
+    required String notificationSound,
+    String? notificationSoundTitle,
   }) async {
     if (!reminderOptions.contains(reminderMinutes)) {
       throw ArgumentError.value(
         reminderMinutes,
         'reminderMinutes',
         'مدة التذكير غير مدعومة',
+      );
+    }
+    if (!soundOptions.containsKey(notificationSound) &&
+        !notificationSound.startsWith('content://')) {
+      throw ArgumentError.value(
+        notificationSound,
+        'notificationSound',
+        'نغمة الإشعار غير مدعومة',
       );
     }
 
@@ -202,12 +237,39 @@ class ClassReminderNotificationService {
 
     _enabled = enabled;
     _reminderMinutes = reminderMinutes;
+    _notificationSound = notificationSound;
+    _notificationSoundTitle =
+        notificationSoundTitle ??
+        soundOptions[notificationSound] ??
+        'نغمة من الجهاز';
     await preferences.setBool('${prefix}_enabled', enabled);
     await preferences.setInt('${prefix}_minutes', reminderMinutes);
+    await preferences.setString('${prefix}_sound', notificationSound);
+    await preferences.setString(
+      '${prefix}_sound_title',
+      _notificationSoundTitle,
+    );
 
     if (enabled) _permissionGranted = await requestPermission();
     await _queueScheduleUpdate();
     return _permissionGranted;
+  }
+
+  Future<Map<String, String>?> pickDeviceSound() async {
+    if (!supportsDeviceSounds) return null;
+    final selected = await _soundChannel
+        .invokeMapMethod<String, String>('pickNotificationSound', {
+          if (_notificationSound.startsWith('content://'))
+            'currentUri': _notificationSound,
+        });
+    if (selected == null) return null;
+
+    final sound = selected['sound'];
+    final title = selected['title'];
+    if (sound == null || title == null) {
+      throw StateError('اختيار نغمة الجهاز لم يُرجع بيانات صالحة.');
+    }
+    return {'sound': sound, 'title': title};
   }
 
   Future<void> stop() async {
@@ -235,15 +297,25 @@ class ClassReminderNotificationService {
     if (!_enabled || !_permissionGranted) return;
 
     final now = DateTime.now();
+    final deviceSound = _notificationSound.startsWith('content://');
+    final usesSound = _notificationSound != 'silent';
+    final soundHash = _notificationSound.codeUnits.fold<int>(
+      0x811c9dc5,
+      (hash, unit) => ((hash ^ unit) * 0x01000193) & 0x7fffffff,
+    );
     final details = NotificationDetails(
-      android: const AndroidNotificationDetails(
-        _channelId,
+      android: AndroidNotificationDetails(
+        '$_channelIdPrefix${soundHash.toRadixString(16)}',
         _channelName,
         channelDescription: 'تنبيهات قبل مواعيد حصص المجموعات',
         importance: Importance.high,
         priority: Priority.high,
+        playSound: usesSound,
+        sound: deviceSound
+            ? UriAndroidNotificationSound(_notificationSound)
+            : null,
       ),
-      iOS: const DarwinNotificationDetails(),
+      iOS: DarwinNotificationDetails(presentSound: usesSound),
     );
 
     for (final group in _groups) {
