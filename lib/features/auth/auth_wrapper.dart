@@ -7,6 +7,7 @@ import 'package:seba/features/assistant/assistant_status_screen.dart';
 import 'package:seba/features/auth/auth_service.dart';
 import 'package:seba/features/auth/email_verification_screen.dart';
 import 'package:seba/features/auth/login_screen.dart';
+import 'package:seba/features/notifications/class_reminder_notification_service.dart';
 import 'package:seba/features/notifications/push_notification_service.dart';
 import 'package:seba/features/subscription/presentation/guards/subscription_guard.dart';
 import 'package:seba/model/user_model.dart';
@@ -39,6 +40,14 @@ class _AuthWrapperState extends State<AuthWrapper> {
         final user = authSnapshot.data;
         if (user == null) {
           AppSession.clear();
+          unawaited(
+            ClassReminderNotificationService.instance.stop().catchError((
+              Object error,
+              StackTrace stackTrace,
+            ) {
+              debugPrint('تعذر إيقاف تذكيرات الحصص: $error');
+            }),
+          );
           return const LoginScreen();
         }
 
@@ -158,6 +167,7 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
             role: 'admin',
           );
           unawaited(PushNotificationService.instance.init());
+          _startClassReminderNotifications();
           return const HomePageScreen();
         }
 
@@ -168,6 +178,7 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
             role: 'teacher',
           );
           unawaited(PushNotificationService.instance.init());
+          _startClassReminderNotifications();
           return const SubscriptionGuard(child: HomePageScreen());
         }
 
@@ -208,6 +219,7 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
                 );
 
                 unawaited(PushNotificationService.instance.init());
+                _startClassReminderNotifications();
                 return const SubscriptionGuard(child: HomePageScreen());
               },
             );
@@ -227,6 +239,7 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
               kind: AssistantStatusKind.removed,
             );
         }
+
       },
     );
   }
@@ -360,4 +373,15 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
       ),
     );
   }
+}
+
+void _startClassReminderNotifications() {
+  unawaited(
+    ClassReminderNotificationService.instance.start().catchError((
+      Object error,
+      StackTrace stackTrace,
+    ) {
+      debugPrint('تعذر بدء تذكيرات الحصص: $error');
+    }),
+  );
 }

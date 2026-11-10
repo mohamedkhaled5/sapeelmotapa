@@ -4,6 +4,7 @@ import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/assistant/manage_assistants/manage_assistants_screen.dart';
 import 'package:seba/screens/settings/about_contact_screen.dart';
 import 'package:seba/screens/settings/manage_subjects_grades_screen.dart';
+import 'package:seba/screens/settings/notification_settings_screen.dart';
 import 'package:seba/screens/settings/user_profile_screen.dart';
 
 // ================== نظام الألوان الحديث والموحد ==================
@@ -167,6 +168,21 @@ class SettingsScreen extends StatelessWidget {
               },
             ),
           ],
+
+          _settingsTile(
+            icon: Icons.notifications_active_rounded,
+            iconColor: const Color(0xFFF59E0B),
+            title: "إعدادات الإشعارات",
+            subtitle: "اختيار تذكيرات الحصص وموعد إرسالها",
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const NotificationSettingsScreen(),
+                ),
+              );
+            },
+          ),
 
           _settingsTile(
             icon: Icons.person_rounded,
