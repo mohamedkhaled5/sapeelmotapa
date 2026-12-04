@@ -113,17 +113,19 @@ class _GroupRecordsList extends StatelessWidget {
         studentId: studentId,
       ),
       builder: (context, snapshot) {
-        if (snapshot.hasError)
+        if (snapshot.hasError) {
           return const Center(
             child: Text(
               'تعذر تحميل السجلات',
               style: TextStyle(fontFamily: 'cairo'),
             ),
           );
-        if (snapshot.connectionState == ConnectionState.waiting)
+        }
+        if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(
             child: CircularProgressIndicator(color: _kPrimary),
           );
+        }
         final records =
             (snapshot.data ?? const <ParentActivity>[])
                 // Legacy records may not have groupId. Keep those visible because
@@ -136,13 +138,14 @@ class _GroupRecordsList extends StatelessWidget {
                 )
                 .toList()
               ..sort((a, b) => (b.date ?? '').compareTo(a.date ?? ''));
-        if (records.isEmpty)
+        if (records.isEmpty) {
           return const Center(
             child: Text(
               'لا توجد سجلات لهذه المجموعة بعد',
               style: TextStyle(fontFamily: 'cairo', color: _kHint),
             ),
           );
+        }
         return ListView.separated(
           padding: const EdgeInsets.all(16),
           itemCount: records.length,

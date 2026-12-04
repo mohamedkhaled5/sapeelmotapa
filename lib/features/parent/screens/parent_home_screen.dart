@@ -110,17 +110,19 @@ class _ParentHomeScreenState extends State<ParentHomeScreen> {
     body: StreamBuilder<List<ChildLink>>(
       stream: _childrenService.childrenStream(),
       builder: (context, snapshot) {
-        if (snapshot.hasError)
+        if (snapshot.hasError) {
           return const Center(
             child: Text(
               'تعذر تحميل قائمة الأبناء',
               style: TextStyle(fontFamily: 'cairo'),
             ),
           );
-        if (snapshot.connectionState == ConnectionState.waiting)
+        }
+        if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(
             child: CircularProgressIndicator(color: _kPrimary),
           );
+        }
         final links = snapshot.data ?? const <ChildLink>[];
         if (links.isEmpty) {
           return Center(
