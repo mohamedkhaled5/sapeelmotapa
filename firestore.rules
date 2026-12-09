@@ -559,11 +559,14 @@ service cloud.firestore {
         && request.resource.data.keys().hasAll([
           'teacherId',
           'studentId',
-          'createdAt',
-          'expiresAt'
+          'createdAt'
         ])
-        // الكود بقى صالح سنة من تاريخ الإصدار.
-        && request.resource.data.expiresAt is timestamp
+        // الكود بقى صالح سنة من تاريخ الإصدار. الحقل اختياري عشان
+        // النسخ القديمة من التطبيق ما توقفش عن إنشاء أكواد.
+        && (
+          !('expiresAt' in request.resource.data)
+          || request.resource.data.expiresAt is timestamp
+        )
         && request.resource.data.studentId is string
         && request.resource.data.teacherId == request.auth.uid
         && exists(
