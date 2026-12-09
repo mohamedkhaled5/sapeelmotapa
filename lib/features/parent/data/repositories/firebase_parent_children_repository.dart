@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:seba/features/parent/domain/entities/parent_activity.dart';
 import 'package:seba/features/parent/domain/entities/parent_child_details.dart';
@@ -15,6 +17,57 @@ class FirebaseParentChildrenRepository implements ParentChildrenRepository {
 
   CollectionReference<Map<String, dynamic>> _children(String parentUid) =>
       _firestore.collection('users').doc(parentUid).collection('children');
+
+  CollectionReference<Map<String, dynamic>> _linkedTeachers(String parentUid) =>
+      _firestore
+          .collection('users')
+          .doc(parentUid)
+          .collection('linkedTeachers');
+
+  /// فهرس المدرسين اللي ولي الأمر ليه طالب عندهم. القواعد بتسمح
+  /// بكتابته بس لو مستند الطالب موجود، وقراءة المجموعات بتعتمد عليه.
+  Future<void> _syncLinkedTeacher({
+    required String parentUid,
+    required String teacherId,
+    required List<String> studentIds,
+  }) async {
+    final ref = _linkedTeachers(parentUid).doc(teacherId);
+    if (studentIds.isEmpty) {
+      await ref.delete();
+      return;
+    }
+    await ref.set({
+      'teacherId': teacherId,
+      'studentIds': studentIds,
+      'addedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// بيبني الفهرس من مستندات الطلبة الموجودة، عشان أولياء الأمور
+  /// القدامى ما يحتاجوش يعيدوا الربط.
+  Future<void> _backfillLinkedTeachers(
+    String parentUid,
+    List<ChildLink> children,
+  ) async {
+    final byTeacher = <String, List<String>>{};
+    for (final child in children) {
+      if (child.teacherId.isEmpty || child.studentId.isEmpty) continue;
+      byTeacher.putIfAbsent(child.teacherId, () => <String>[]).add(
+        child.studentId,
+      );
+    }
+    for (final entry in byTeacher.entries) {
+      try {
+        await _syncLinkedTeacher(
+          parentUid: parentUid,
+          teacherId: entry.key,
+          studentIds: entry.value,
+        );
+      } catch (_) {
+        // الفهرس ده تحسين للقراءة بس، وفشله ما يمنعش باقي الشاشة.
+      }
+    }
+  }
 
   @override
   Future<void> addChild({
@@ -45,12 +98,24 @@ class FirebaseParentChildrenRepository implements ParentChildrenRepository {
       'studentId': studentId,
       'addedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+
+    final existing = await _children(parentUid).get();
+    final studentIds = existing.docs
+        .where((doc) => doc.data()['teacherId'] == teacherId)
+        .map((doc) => doc.data()['studentId'] as String?)
+        .whereType<String>()
+        .toList();
+    await _syncLinkedTeacher(
+      parentUid: parentUid,
+      teacherId: teacherId,
+      studentIds: studentIds,
+    );
   }
 
   @override
   Stream<List<ChildLink>> watchChildren(String parentUid) =>
-      _children(parentUid).snapshots().map(
-        (snapshot) => snapshot.docs
+      _children(parentUid).snapshots().map((snapshot) {
+        final children = snapshot.docs
             .map((document) {
               final data = document.data();
               return ChildLink(
@@ -59,15 +124,32 @@ class FirebaseParentChildrenRepository implements ParentChildrenRepository {
                 studentId: data['studentId'] as String? ?? '',
               );
             })
-            .toList(growable: false),
-      );
+            .toList(growable: false);
+        // تحديث الفهرس في الخلفية بدون تعطيل الشاشة.
+        unawaited(_backfillLinkedTeachers(parentUid, children));
+        return children;
+      });
 
   @override
   Future<void> removeChild({
     required String parentUid,
     required String childDocumentId,
-  }) {
-    return _children(parentUid).doc(childDocumentId).delete();
+  }) async {
+    await _children(parentUid).doc(childDocumentId).delete();
+    final existing = await _children(parentUid).get();
+    final byTeacher = <String, List<String>>{};
+    for (final doc in existing.docs) {
+      final data = doc.data();
+      final teacherId = data['teacherId'] as String?;
+      final studentId = data['studentId'] as String?;
+      if (teacherId == null || studentId == null) continue;
+      byTeacher.putIfAbsent(teacherId, () => <String>[]).add(studentId);
+    }
+    await _syncLinkedTeacher(
+      parentUid: parentUid,
+      teacherId: childDocumentId.split('_').first,
+      studentIds: byTeacher[childDocumentId.split('_').first] ?? const [],
+    );
   }
 
   @override
