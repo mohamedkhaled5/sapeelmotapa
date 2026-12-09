@@ -21,55 +21,51 @@ class StudentCodeService {
         .collection('students')
         .doc(studentId);
 
+    final studentSnapshot = await studentRef.get();
+    if (!studentSnapshot.exists) {
+      throw StateError('الطالب غير موجود');
+    }
+    final teacherSnapshot = await _firestore
+        .collection('users')
+        .doc(teacherId)
+        .get();
+    final teacherName = teacherSnapshot.data()?['name'] as String?;
+
+    final existingCode = studentSnapshot.data()?['studentCode'] as String?;
+    if (existingCode != null && existingCode.isNotEmpty) {
+      final oldTeacherName =
+          studentSnapshot.data()?['teacherName'] as String?;
+      if (teacherName != null && oldTeacherName != teacherName) {
+        await studentRef.update({'teacherName': teacherName});
+      }
+      return existingCode;
+    }
+
     for (var attempt = 0; attempt < 5; attempt++) {
       final candidate = _newCode();
       final codeRef = _firestore.collection('studentCodes').doc(candidate);
       try {
-        return await _firestore.runTransaction<String>((transaction) async {
-          final studentSnapshot = await transaction.get(studentRef);
-          if (!studentSnapshot.exists) {
-            throw StateError('الطالب غير موجود');
-          }
-          final teacherSnapshot = await transaction.get(
-            _firestore.collection('users').doc(teacherId),
-          );
-          final teacherName = teacherSnapshot.data()?['name'] as String?;
-          final existingCode =
-              studentSnapshot.data()?['studentCode'] as String?;
-          if (existingCode != null && existingCode.isNotEmpty) {
-            final oldTeacherName =
-                studentSnapshot.data()?['teacherName'] as String?;
-            if (teacherName != null && oldTeacherName != teacherName) {
-              transaction.update(studentRef, {'teacherName': teacherName});
-            }
-            return existingCode;
-          }
-
-          // cloud_firestore exposes transaction.set rather than DocumentReference.create.
-          // Reading the code inside the transaction makes this a create-only write:
-          // concurrent claims conflict and the losing transaction is retried.
-          final codeSnapshot = await transaction.get(codeRef);
-          if (codeSnapshot.exists) throw _CodeCollision();
-          // الكود كان مفتاح دائم لسجلات الطفل: أي حد معاه الكود يفضل
-          // مرتبط بيه للأبد. بقى صالح سنة من الإصدار. الأكواد القديمة اللي
-          // ملهاش expiresAt بتفضل شغالة زي ما هي.
-          transaction.set(codeRef, {
-            'teacherId': teacherId,
-            'studentId': studentId,
-            'createdAt': FieldValue.serverTimestamp(),
-            'expiresAt': Timestamp.fromDate(
-              DateTime.now().add(const Duration(days: 365)),
-            ),
-          });
-          transaction.update(studentRef, {
-            'studentCode': candidate,
-            'teacherName': ?teacherName,
-          });
-          return candidate;
+        // من غير قراءة مسبقة: مستند الكود مش موجود، وقراءته مرفوضة
+        // بالقواعد لأن resource بيبقى null. الكتابة هنا إنشاء، والقواعد
+        // بترفض التعديل على كود موجود، فلو الكود اتصادف مع كود تاني
+        // العملية بترجع permission-denied ونجرب كود جديد.
+        await codeRef.set({
+          'teacherId': teacherId,
+          'studentId': studentId,
+          'createdAt': FieldValue.serverTimestamp(),
+          'expiresAt': Timestamp.fromDate(
+            DateTime.now().add(const Duration(days: 365)),
+          ),
         });
-      } on _CodeCollision {
-        continue;
+      } on FirebaseException catch (error) {
+        if (error.code == 'permission-denied') continue;
+        rethrow;
       }
+      await studentRef.update({
+        'studentCode': candidate,
+        'teacherName': ?teacherName,
+      });
+      return candidate;
     }
     throw StateError('تعذر إنشاء كود فريد للطالب بعد خمس محاولات');
   }
