@@ -427,7 +427,7 @@ Widget buildProfileAvatar(String photoUrl, {required bool isUploading}) {
         final bytes = base64Decode(base64Data);
         imageProvider = MemoryImage(bytes);
       } catch (e) {
-        print('خطأ في فك تشفير Base64: $e');
+
       }
     }
   }

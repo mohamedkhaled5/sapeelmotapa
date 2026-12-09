@@ -59,8 +59,6 @@ class _AuthWrapperState extends State<AuthWrapper> {
           );
         }
 
-        print('🔐 المستخدم مسجل دخول: uid=${user.uid}, email=${user.email}');
-
         return _UserDocWatcher(userId: user.uid, authService: authService);
       },
     );
@@ -144,16 +142,12 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
         final exists = docSnapshot.hasData && userModel != null;
 
         if (!exists) {
-          print(
-            '⚠️ تحذير: مستند users/${widget.userId} غير موجود في Firestore بعد ${_AuthWrapperState._userDocTimeoutSeconds} ثانية',
-          );
+
           return _buildNoUserDocScreen();
         }
 
         _timer?.cancel();
         final user = userModel;
-
-        print('✅ تم تحميل بيانات الحساب بنجاح: role=${user.role}');
 
         if (user.role == 'parent') {
           AppSession.clear();

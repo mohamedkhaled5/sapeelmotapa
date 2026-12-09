@@ -39,15 +39,12 @@ class SubscriptionGuard extends StatelessWidget {
         final isValid = subscriptionService.isSubscriptionValid(subscription);
 
         // ✅ إضافة print للتحقق
-        print('🔍 SubscriptionGuard: isValid=$isValid');
-        print('📊 subscription=$subscription');
 
         if (isValid) {
-          print('✅ الاشتراك ساري، عرض الصفحة الرئيسية');
+
           return child;
         }
 
-        print('❌ الاشتراك منتهي، عرض شاشة التجديد');
         return ExpiredSubscriptionScreen(canRenew: AppSession.isTeacher);
       },
     );

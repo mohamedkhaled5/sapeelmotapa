@@ -21,12 +21,9 @@ class _RedeemCodeScreenState extends State<RedeemCodeScreen> {
   // ✅ دالة تحديث بيانات المستخدم (مرة واحدة فقط)
   Future<void> _refreshUserData(String uid) async {
     try {
-      final subscription = await _subscriptionService.getSubscription(uid);
-      if (subscription != null) {
-        print('✅ تم تحديث بيانات الاشتراك: $subscription');
-      }
-    } catch (e) {
-      print('❌ خطأ في تحديث البيانات: $e');
+      await _subscriptionService.getSubscription(uid);
+    } catch (_) {
+      // القراءة دي مجرد تسخين للبيانات؛ فشلها مش بيوقف التفعيل.
     }
   }
 
@@ -57,7 +54,7 @@ class _RedeemCodeScreenState extends State<RedeemCodeScreen> {
       }
 
       if (!account.profileExists) {
-        print('❌ مستند حساب المدرس غير موجود في Firestore.');
+
         throw Exception(
           'بيانات المستخدم غير موجودة في Firestore. '
           'لو هذا الحساب قديم، ممكن يكون متكاملش. تواصل مع الإدارة.',
@@ -66,8 +63,6 @@ class _RedeemCodeScreenState extends State<RedeemCodeScreen> {
 
       final role = account.role;
 
-      print('👤 دور المستخدم: $role');
-
       if (role != 'teacher' && role != 'admin') {
         throw Exception(
           '❌ فقط المدرسون يمكنهم تفعيل كود الاشتراك. إذا كنت مساعداً، تواصل مع المدرس.',
@@ -75,9 +70,8 @@ class _RedeemCodeScreenState extends State<RedeemCodeScreen> {
       }
 
       operation = 'قراءة كود الاشتراك وتفعيله';
-      print('🚀 بدء قراءة كود الاشتراك وتفعيله.');
+
       await _subscriptionService.redeemCode(uid: account.uid, inputCode: code);
-      print('✅ بعد استدعاء redeemCode — كل حاجة سليمة');
 
       if (!mounted) return;
 
@@ -94,13 +88,8 @@ class _RedeemCodeScreenState extends State<RedeemCodeScreen> {
           Navigator.of(context).pop(true);
         }
       });
-    } catch (e, stackTrace) {
+    } catch (e) {
       // 🔴 طباعة تفاصيل الخطأ كاملة عشان نعرف الإكسابشن من جاه بالظبط
-      print('═════════ 🚫 إكسابشن في _handleRedeem ═════════');
-      print('النوع: ${e.runtimeType}');
-      print('الرسالة الأصلية: $e');
-      print('Stack trace:\n$stackTrace');
-      print('═══════════════════════════════════════════════');
 
       if (!mounted) return;
 

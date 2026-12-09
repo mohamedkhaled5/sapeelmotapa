@@ -127,7 +127,7 @@ class FirebaseAuthenticationRepository implements AuthenticationRepository {
     try {
       googleUser = await _googleSignIn.authenticate();
     } on GoogleSignInException catch (e) {
-      print('❌ Google SignIn error: ${e.code} - ${e.description}');
+
       rethrow;
     }
 

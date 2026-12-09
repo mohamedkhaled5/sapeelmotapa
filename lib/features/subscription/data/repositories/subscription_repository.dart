@@ -83,7 +83,6 @@ class SubscriptionRepository implements domain.SubscriptionRepository {
     required SubscriptionCodeModel codeModel,
   }) async {
     final inviteCode = await _reserveUniqueInviteCode(uid);
-    print('🎫 تم حجز كود الدعوة الفريد: $inviteCode للمستخدم $uid');
 
     final codeRef = _firestore
         .collection('subscription_codes')
@@ -93,7 +92,6 @@ class SubscriptionRepository implements domain.SubscriptionRepository {
     final now = DateTime.now();
 
     await _firestore.runTransaction((transaction) async {
-      print('🔒 بدء Transaction: التأكد من حالة الكود وكتابة المستخدم');
 
       final codeSnap = await transaction.get(codeRef);
 
@@ -120,9 +118,6 @@ class SubscriptionRepository implements domain.SubscriptionRepository {
           (codeData['maxAssistants'] as num?)?.toInt() ??
           codeModel.maxAssistants;
 
-      print(
-        '📝 كتابة مستند users/$uid مع role=teacher و inviteCode=$inviteCode',
-      );
       transaction.set(userRef, {
         'uid': uid,
         'name': name,
@@ -143,7 +138,6 @@ class SubscriptionRepository implements domain.SubscriptionRepository {
         'createdAt': FieldValue.serverTimestamp(),
       });
 
-      print('✅ تحديث subscription_codes/${codeModel.code} إلى used=true');
       transaction.update(codeRef, {
         'used': true,
         'usedAt': FieldValue.serverTimestamp(),
@@ -151,7 +145,6 @@ class SubscriptionRepository implements domain.SubscriptionRepository {
       });
     });
 
-    print('🎉 نجحت عملية التسجيل بالاشتراك للمستخدم $uid');
   }
 
   /// يُولّد كود دعوة مكوّن من 6 حروف/أرقام ويحجزه في collection
@@ -181,10 +174,7 @@ class SubscriptionRepository implements domain.SubscriptionRepository {
         // لما Rules تبيعه في inviteCodes/{code} موجود فالـ set هنا بيبقى
         // update والـ update فقط للـ admin. أي حاجة تانية نرجع إرورها.
         if (e.code == 'permission-denied') {
-          print(
-            '⚠️ كود الدعوة $candidate موجود بالفعل أو مرفوض من Rules – '
-            'محاولة $attempts/20',
-          );
+
           continue;
         }
         rethrow;
@@ -215,10 +205,10 @@ class SubscriptionRepository implements domain.SubscriptionRepository {
 
       return SubscriptionCodeMapper.fromFirestore(snapshot);
     } on FirebaseException catch (error) {
-      print('❌ خطأ في getSubscriptionCode: $error');
+
       throw SubscriptionDataException(code: error.code, message: error.message);
     } catch (error) {
-      print('❌ خطأ في getSubscriptionCode: $error');
+
       rethrow;
     }
   }
@@ -395,7 +385,6 @@ class SubscriptionRepository implements domain.SubscriptionRepository {
       // 3. حساب التواريخ
       final now = DateTime.now();
       final int daysToAdd = codeModel.durationDays;
-      print('📅 عدد أيام الاشتراك: $daysToAdd');
 
       DateTime startDate = now;
       DateTime endDate = now.add(Duration(days: daysToAdd));
