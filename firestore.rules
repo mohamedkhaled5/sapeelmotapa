@@ -723,6 +723,10 @@ service cloud.firestore {
             request.resource.data.type == 'attendance'
             && request.resource.data.get('source', '') != 'qr'
             && hasPermission(teacherId, 'attendance')
+            // مينفعش يتسجل حضور لطالب مش موجود عند نفس المدرس.
+            && exists(
+              /databases/$(database)/documents/users/$(teacherId)/students/$(studentId)
+            )
           )
           || (
             request.resource.data.type == 'exam'
