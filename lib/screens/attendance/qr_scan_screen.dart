@@ -168,6 +168,8 @@ class _QrScanScreenState extends State<QrScanScreen> {
         return 'تم تسجيل الحضور';
       case QrAttendanceStatus.alreadyRecorded:
         return 'الحضور مسجل بالفعل';
+      case QrAttendanceStatus.notInGroup:
+        return 'الطالب مش في المجموعة دي';
       case QrAttendanceStatus.notFound:
       case QrAttendanceStatus.invalidQr:
         return 'كارت غير معروف';
@@ -180,6 +182,7 @@ class _QrScanScreenState extends State<QrScanScreen> {
         return _kSuccess;
       case QrAttendanceStatus.alreadyRecorded:
         return _kPrimary;
+      case QrAttendanceStatus.notInGroup:
       case QrAttendanceStatus.notFound:
       case QrAttendanceStatus.invalidQr:
         return _kDanger;

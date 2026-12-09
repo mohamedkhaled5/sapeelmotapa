@@ -1,6 +1,12 @@
 import 'package:seba/features/auth/firestore_path.dart';
 
-enum QrAttendanceStatus { success, alreadyRecorded, notFound, invalidQr }
+enum QrAttendanceStatus {
+  success,
+  alreadyRecorded,
+  notInGroup,
+  notFound,
+  invalidQr,
+}
 
 class QrAttendanceResult {
   const QrAttendanceResult({required this.status, this.studentName});
@@ -30,7 +36,21 @@ class QrAttendanceService {
       return const QrAttendanceResult(status: QrAttendanceStatus.notFound);
     }
 
-    final studentName = studentDocument.data()?['name'] as String?;
+    final studentData = studentDocument.data();
+    final studentName = studentData?['name'] as String?;
+    final groupIds = (studentData?['groupIds'] as List<dynamic>? ?? const [])
+        .whereType<String>()
+        .toSet();
+
+    // الكارت فيه معرّف الطالب بس، فأي طالب يقدر يتحضّر في أي مجموعة.
+    // لازم نتأكد إنه فعلاً عضو في المجموعة اللي بنسجل فيها.
+    if (!groupIds.contains(groupId)) {
+      return QrAttendanceResult(
+        status: QrAttendanceStatus.notInGroup,
+        studentName: studentName,
+      );
+    }
+
     final now = DateTime.now();
     final attendanceRecords = await FirestorePaths.studentActivities(
       studentId,
