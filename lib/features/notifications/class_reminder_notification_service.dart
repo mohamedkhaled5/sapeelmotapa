@@ -53,6 +53,11 @@ class ClassReminderNotificationService {
   Object? initializationError;
   int _sessionGeneration = 0;
 
+  /// الإشعارات المحلية اللي الخدمة دي جدولتها. بنلغي دي بس بدل cancelAll
+  /// اللي بيمسح أي إشعار محلي تاني في التطبيق.
+  final Set<int> _scheduledNotificationIds = <int>{};
+  static const String _scheduledIdsSuffix = '_scheduled_notification_ids';
+
   bool get enabled => _enabled;
   int get reminderMinutes => _reminderMinutes;
   String get notificationSound => _notificationSound;
@@ -101,11 +106,11 @@ class ClassReminderNotificationService {
     await _groupsSubscription?.cancel();
     _groupsSubscription = null;
     _activeSessionKey = null;
-    await _notifications.cancelAll();
 
     await _ensureInitialized();
     _preferences = await SharedPreferences.getInstance();
     _preferencePrefix = 'class_reminders_$userId';
+    await _cancelOwnScheduledNotifications();
     _enabled = _preferences!.getBool('${_preferencePrefix}_enabled') ?? true;
     final storedReminderMinutes = _preferences!.getInt(
       '${_preferencePrefix}_minutes',
@@ -278,9 +283,9 @@ class ClassReminderNotificationService {
     _groupsSubscription = null;
     _activeSessionKey = null;
     _groups = [];
+    if (_initialized) await _cancelOwnScheduledNotifications();
     _preferences = null;
     _preferencePrefix = null;
-    if (_initialized) await _notifications.cancelAll();
   }
 
   Future<void> _queueScheduleUpdate() {
@@ -293,7 +298,7 @@ class ClassReminderNotificationService {
 
   Future<void> _updateScheduledNotifications() async {
     if (!_initialized) return;
-    await _notifications.cancelAll();
+    await _cancelOwnScheduledNotifications();
     if (!_enabled || !_permissionGranted) return;
 
     final now = DateTime.now();
@@ -341,8 +346,12 @@ class ClassReminderNotificationService {
         final body = subject == null || subject.isEmpty
             ? 'موعد حصتك بعد $_reminderMinutes دقيقة'
             : 'موعد حصتك في مادة $subject بعد $_reminderMinutes دقيقة';
+        final notificationId = ClassReminderSchedule.notificationId(
+          groupId,
+          weekday,
+        );
         await _notifications.zonedSchedule(
-          id: ClassReminderSchedule.notificationId(groupId, weekday),
+          id: notificationId,
           title: 'تذكير: $name',
           body: body,
           scheduledDate: timezone.TZDateTime.from(reminderDate, timezone.local),
@@ -351,7 +360,38 @@ class ClassReminderNotificationService {
           notificationDetails: details,
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         );
+        _scheduledNotificationIds.add(notificationId);
       }
     }
+
+    await _persistScheduledNotificationIds();
+  }
+
+  String get _scheduledIdsKey =>
+      '${_preferencePrefix ?? 'class_reminders'}$_scheduledIdsSuffix';
+
+  /// بتلغي إشعارات الخدمة دي بس (المحفوظة من الجلسات السابقة واللي في
+  /// الذاكرة)، وتسيب أي إشعار محلي تاني في التطبيق في حاله.
+  Future<void> _cancelOwnScheduledNotifications() async {
+    final stored =
+        _preferences?.getStringList(_scheduledIdsKey) ?? const <String>[];
+    for (final raw in stored) {
+      final id = int.tryParse(raw);
+      if (id != null) await _notifications.cancel(id);
+    }
+    for (final id in _scheduledNotificationIds) {
+      await _notifications.cancel(id);
+    }
+    _scheduledNotificationIds.clear();
+    await _preferences?.remove(_scheduledIdsKey);
+  }
+
+  Future<void> _persistScheduledNotificationIds() async {
+    final preferences = _preferences;
+    if (preferences == null) return;
+    await preferences.setStringList(
+      _scheduledIdsKey,
+      _scheduledNotificationIds.map((id) => id.toString()).toList(),
+    );
   }
 }
