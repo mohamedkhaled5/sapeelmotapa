@@ -16,8 +16,11 @@ class FirebaseInviteCodeStore {
     final random = Random();
 
     while (true) {
+      // 10 حروف بدل 6: الكود بيتقرا قبل ما المساعد يعمل حساب، فمفيش
+      // تسجيل دخول نحميه بيه. مساحة التخمين بـ 10 حروف من 32 هي 32^10
+      // (حوالي 1.1e15)، فالتخمين بقى مش عملي.
       final code = List.generate(
-        6,
+        10,
         (_) => chars[random.nextInt(chars.length)],
       ).join();
 
