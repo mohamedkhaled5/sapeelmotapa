@@ -34,7 +34,18 @@ class FirebaseAssistantRepository implements AssistantRepository {
     }
 
     final newCode = await _inviteCodeStore.generateUniqueCode(teacherUid);
-    await _users.doc(teacherUid).update({'inviteCode': newCode});
+    try {
+      await _users.doc(teacherUid).update({'inviteCode': newCode});
+    } catch (_) {
+      // لو تحديث المدرس فشل، الكود كان بيفضل يتيم في القاعدة من غير صاحب.
+      // بنحاول نشيله قبل ما نطلع بالخطأ.
+      try {
+        await _firestore.collection('inviteCodes').doc(newCode).delete();
+      } catch (_) {
+        // محاولة أخيرة بس؛ الخطأ الأصلي هو اللي بيطلع.
+      }
+      rethrow;
+    }
     return newCode;
   }
 
