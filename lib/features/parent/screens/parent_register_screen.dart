@@ -45,6 +45,26 @@ class _ParentRegisterScreenState extends State<ParentRegisterScreen> {
         password: _passwordController.text,
       );
       if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text(
+            'فعّل بريدك الأول',
+            style: TextStyle(fontFamily: 'cairo'),
+          ),
+          content: const Text(
+            'بعتنا رسالة تفعيل على بريدك. لازم تفتحها وتأكد الحساب قبل ما تقدر تسجل الدخول.',
+            style: TextStyle(fontFamily: 'cairo'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('تمام'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
       Navigator.of(context).popUntil((route) => route.isFirst);
     } on ParentRegistrationException catch (error) {
       if (mounted) {

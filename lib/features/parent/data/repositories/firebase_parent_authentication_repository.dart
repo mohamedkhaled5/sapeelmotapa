@@ -26,6 +26,10 @@ class FirebaseParentAuthenticationRepository
         password: password,
       );
       final user = credential.user!;
+      // من غير السطر ده الحساب بيتعمل غير مفعّل، وlogin بيرفض أي حساب
+      // غير مفعّل ويعمل signOut: يعني ولي الأمر يدخل أول مرة وبعدها
+      // ما يقدرش يدخل تاني.
+      await user.sendEmailVerification();
       await _firestore.collection('users').doc(user.uid).set({
         'uid': user.uid,
         'name': name,
