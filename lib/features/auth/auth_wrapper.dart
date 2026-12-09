@@ -104,6 +104,29 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
   bool _timedOut = false;
   Timer? _timer;
 
+  /// مفتاح الجلسة اللي اتشغّلت لها الإشعارات وتذكيرات الحصص.
+  String? _preparedSessionKey;
+
+  void _prepareSession({
+    required String effectiveTeacherId,
+    required String role,
+    dynamic permissions = const {},
+  }) {
+    AppSession.setSession(
+      effectiveTeacherId: effectiveTeacherId,
+      role: role,
+      permissions: permissions,
+    );
+
+    // تشغيل الإشعارات وبدء تذكيرات الحصص كان بيتنفذ جوه build مع كل إعادة
+    // بناء للشاشة. بقى مرة واحدة لكل جلسة.
+    final key = '$role:$effectiveTeacherId';
+    if (_preparedSessionKey == key) return;
+    _preparedSessionKey = key;
+    unawaited(PushNotificationService.instance.init());
+    _startClassReminderNotifications();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -156,23 +179,13 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
 
         // ================== Admin ==================
         if (user.role == 'admin') {
-          AppSession.setSession(
-            effectiveTeacherId: widget.userId,
-            role: 'admin',
-          );
-          unawaited(PushNotificationService.instance.init());
-          _startClassReminderNotifications();
+          _prepareSession(effectiveTeacherId: widget.userId, role: 'admin');
           return const HomePageScreen();
         }
 
         // ================== Teacher ==================
         if (user.role == 'teacher') {
-          AppSession.setSession(
-            effectiveTeacherId: widget.userId,
-            role: 'teacher',
-          );
-          unawaited(PushNotificationService.instance.init());
-          _startClassReminderNotifications();
+          _prepareSession(effectiveTeacherId: widget.userId, role: 'teacher');
           return const SubscriptionGuard(child: HomePageScreen());
         }
 
@@ -185,7 +198,7 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
               );
             }
 
-            AppSession.setSession(
+            _prepareSession(
               effectiveTeacherId: user.teacherId!,
               role: 'assistant',
               permissions: user.permissions,
@@ -206,14 +219,12 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
                   );
                 }
 
-                AppSession.setSession(
+                _prepareSession(
                   effectiveTeacherId: user.teacherId!,
                   role: 'assistant',
                   permissions: user.permissions,
                 );
 
-                unawaited(PushNotificationService.instance.init());
-                _startClassReminderNotifications();
                 return const SubscriptionGuard(child: HomePageScreen());
               },
             );
