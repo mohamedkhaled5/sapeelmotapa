@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:seba/core/firestore_batch_writer.dart';
 import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/auth/firestore_path.dart';
 import 'package:seba/features/subscription/presentation/screens/admin/admin_create_code_screen.dart';
@@ -249,7 +250,7 @@ class _GroupsDisplayScreenState extends State<GroupsDisplayScreen> {
 
     try {
       final firestore = FirebaseFirestore.instance;
-      final batch = firestore.batch();
+      final writer = FirestoreBatchWriter();
 
       for (String groupId in _selectedGroupIds) {
         final students = await FirestorePaths.students
@@ -265,22 +266,24 @@ class _GroupsDisplayScreenState extends State<GroupsDisplayScreen> {
                 .collection("activities")
                 .get();
             for (final activity in activities.docs) {
-              batch.delete(activity.reference);
+              await writer.delete(activity.reference);
             }
             final studentCode = data['studentCode'] as String?;
             if (studentCode != null && studentCode.isNotEmpty) {
-              batch.delete(firestore.collection('studentCodes').doc(studentCode));
+              await writer.delete(
+                firestore.collection('studentCodes').doc(studentCode),
+              );
             }
-            batch.delete(studentDoc.reference);
+            await writer.delete(studentDoc.reference);
           } else {
             groupIds.remove(groupId);
-            batch.update(studentDoc.reference, {"groupIds": groupIds});
+            await writer.update(studentDoc.reference, {"groupIds": groupIds});
           }
         }
-        batch.delete(FirestorePaths.groups.doc(groupId));
+        await writer.delete(FirestorePaths.groups.doc(groupId));
       }
 
-      await batch.commit();
+      await writer.commit();
 
       setState(() {
         _selectedGroupIds.clear();

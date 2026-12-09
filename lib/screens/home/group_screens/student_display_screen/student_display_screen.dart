@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
+import 'package:seba/core/firestore_batch_writer.dart';
 import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/assistant/teacher_logo_storage.dart';
 import 'package:seba/features/auth/firestore_path.dart';
@@ -273,27 +274,29 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
     );
 
     try {
-      final batch = FirebaseFirestore.instance.batch();
+      final writer = FirestoreBatchWriter();
 
       for (String studentId in _selectedStudentIds) {
         final studentRef = FirestorePaths.students.doc(studentId);
         final studentSnapshot = await studentRef.get();
         final studentCode = studentSnapshot.data()?['studentCode'] as String?;
         if (studentCode != null && studentCode.isNotEmpty) {
-          batch.delete(FirebaseFirestore.instance
-              .collection('studentCodes')
-              .doc(studentCode));
+          await writer.delete(
+            FirebaseFirestore.instance
+                .collection('studentCodes')
+                .doc(studentCode),
+          );
         }
         final activities = await FirestorePaths.studentActivities(
           studentId,
         ).get();
         for (var doc in activities.docs) {
-          batch.delete(doc.reference);
+          await writer.delete(doc.reference);
         }
-        batch.delete(studentRef);
+        await writer.delete(studentRef);
       }
 
-      await batch.commit();
+      await writer.commit();
 
       setState(() {
         _selectedStudentIds.clear();
@@ -315,18 +318,18 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
     final studentSnapshot = await studentRef.get();
     final studentCode = studentSnapshot.data()?['studentCode'] as String?;
     final activities = await FirestorePaths.studentActivities(studentId).get();
-    final batch = FirebaseFirestore.instance.batch();
+    final writer = FirestoreBatchWriter();
 
     for (var doc in activities.docs) {
-      batch.delete(doc.reference);
+      await writer.delete(doc.reference);
     }
     if (studentCode != null && studentCode.isNotEmpty) {
-      batch.delete(FirebaseFirestore.instance
-          .collection('studentCodes')
-          .doc(studentCode));
+      await writer.delete(
+        FirebaseFirestore.instance.collection('studentCodes').doc(studentCode),
+      );
     }
-    batch.delete(studentRef);
-    await batch.commit();
+    await writer.delete(studentRef);
+    await writer.commit();
   }
 
   Future<void> addAttendance(StudentModel student, bool isPresent) async {
