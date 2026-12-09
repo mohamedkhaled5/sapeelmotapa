@@ -50,10 +50,16 @@ class StudentCodeService {
           // concurrent claims conflict and the losing transaction is retried.
           final codeSnapshot = await transaction.get(codeRef);
           if (codeSnapshot.exists) throw _CodeCollision();
+          // الكود كان مفتاح دائم لسجلات الطفل: أي حد معاه الكود يفضل
+          // مرتبط بيه للأبد. بقى صالح سنة من الإصدار. الأكواد القديمة اللي
+          // ملهاش expiresAt بتفضل شغالة زي ما هي.
           transaction.set(codeRef, {
             'teacherId': teacherId,
             'studentId': studentId,
             'createdAt': FieldValue.serverTimestamp(),
+            'expiresAt': Timestamp.fromDate(
+              DateTime.now().add(const Duration(days: 365)),
+            ),
           });
           transaction.update(studentRef, {
             'studentCode': candidate,

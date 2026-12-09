@@ -29,6 +29,10 @@ class FirebaseParentChildrenRepository implements ParentChildrenRepository {
     if (!codeSnapshot.exists) throw const InvalidStudentCodeException();
 
     final data = codeSnapshot.data()!;
+    final expiresAt = data['expiresAt'];
+    if (expiresAt is Timestamp && expiresAt.toDate().isBefore(DateTime.now())) {
+      throw const InvalidStudentCodeException();
+    }
     final teacherId = data['teacherId'] as String?;
     final studentId = data['studentId'] as String?;
     if (teacherId == null || studentId == null) {
