@@ -3,8 +3,17 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-class NotificationsScreen extends StatelessWidget {
+class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
+
+  @override
+  State<NotificationsScreen> createState() => _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends State<NotificationsScreen> {
+  // الإشعارات بتزيد كل يوم، فبتتحمّل 50 في المرة بدل ما تنزّل الكل.
+  static const _pageSize = 50;
+  int _limit = _pageSize;
 
   static const _primary = Color(0xFF4F46E5);
   static const _navy = Color(0xFF0F172A);
@@ -36,6 +45,7 @@ class NotificationsScreen extends StatelessWidget {
                   .doc(uid)
                   .collection('notifications')
                   .orderBy('receivedAt', descending: true)
+                  .limit(_limit)
                   .snapshots(),
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
@@ -59,11 +69,32 @@ class NotificationsScreen extends StatelessWidget {
                   );
                 }
 
+                final hasMore = notifications.length >= _limit;
+
                 return ListView.separated(
                   padding: const EdgeInsets.all(16),
-                  itemCount: notifications.length,
+                  itemCount: notifications.length + (hasMore ? 1 : 0),
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
+                    if (index >= notifications.length) {
+                      return Center(
+                        child: TextButton.icon(
+                          onPressed: () => setState(() => _limit += _pageSize),
+                          icon: const Icon(
+                            Icons.expand_more_rounded,
+                            color: _primary,
+                          ),
+                          label: const Text(
+                            'تحميل إشعارات أقدم',
+                            style: TextStyle(
+                              fontFamily: 'cairo',
+                              color: _primary,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      );
+                    }
                     final notification = notifications[index];
                     final data = notification.data();
                     final receivedAt = data['receivedAt'];

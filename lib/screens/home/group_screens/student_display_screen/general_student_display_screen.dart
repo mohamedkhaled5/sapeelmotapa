@@ -29,6 +29,11 @@ class _GeneralStudentDisplayScreenState
 
   String _searchQuery = '';
 
+  // القائمة بقت بتتحمّل على دفعات: 40 طالب في المرة، و"تحميل المزيد"
+  // بيوسّع الحد. قبل كده كانت الشاشة بتنزّل كل طلاب المدرس مرة واحدة.
+  static const _pageSize = 40;
+  int _studentLimit = _pageSize;
+
   @override
   void dispose() {
     _searchController.dispose();
@@ -142,6 +147,7 @@ class _GeneralStudentDisplayScreenState
                         .collection('users')
                         .doc(AppSession.effectiveTeacherId)
                         .collection('students')
+                        .limit(_studentLimit)
                         .snapshots(),
                     builder: (context, snapshot) {
                       if (snapshot.connectionState == ConnectionState.waiting) {
@@ -232,9 +238,12 @@ class _GeneralStudentDisplayScreenState
                         );
                       }
 
+                      final hasMore = docs.length >= _studentLimit;
+
                       return ListView.builder(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                        itemCount: filteredStudents.length + 1,
+                        itemCount:
+                            filteredStudents.length + 1 + (hasMore ? 1 : 0),
                         physics: const BouncingScrollPhysics(),
                         itemBuilder: (context, index) {
                           if (index == 0) {
@@ -242,6 +251,9 @@ class _GeneralStudentDisplayScreenState
                               total: students.length,
                               filtered: filteredStudents.length,
                             );
+                          }
+                          if (index == filteredStudents.length + 1) {
+                            return _buildLoadMore();
                           }
                           final student = filteredStudents[index - 1];
                           return _buildStudentCard(student, index - 1);
@@ -251,6 +263,27 @@ class _GeneralStudentDisplayScreenState
                   ),
           ),
         ],
+      ),
+    );
+  }
+
+  // زر تحميل دفعة زيادة من الطلاب.
+  Widget _buildLoadMore() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Center(
+        child: TextButton.icon(
+          onPressed: () => setState(() => _studentLimit += _pageSize),
+          icon: const Icon(Icons.expand_more_rounded, color: _kPrimary),
+          label: const Text(
+            'تحميل المزيد من الطلاب',
+            style: TextStyle(
+              fontFamily: 'cairo',
+              color: _kPrimary,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
       ),
     );
   }
