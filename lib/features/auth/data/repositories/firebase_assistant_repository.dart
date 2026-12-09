@@ -88,27 +88,64 @@ class FirebaseAssistantRepository implements AssistantRepository {
     required String teacherUid,
     required bool bypassAssistantLimit,
   }) async {
-    if (!bypassAssistantLimit) {
-      // الحد الأقصى بيتحسب قبل الكتابة. القواعد مابتفرضهوش، فالحماية
-      // الكاملة محتاجة عدّاد على مستند المدرس أو Cloud Function.
-      final teacherDocument = await _users.doc(teacherUid).get();
+    final teacherRef = _users.doc(teacherUid);
+    final assistantRef = _users.doc(assistantUid);
+
+    // العدّاد approvedAssistantsCount على مستند المدرس هو المرجع، والزيادة
+    // بتحصل جوه نفس المعاملة اللي بتقبل المساعد، فمفيش اتنين يعدّوا الحد
+    // في نفس اللحظة. لو العدّاد مش موجود (مدرس قديم)، بنحسبه مرة واحدة
+    // قبل المعاملة ونبدأ منه؛ بعد أول قبول بقى موجود والقراءة-ثم-الكتابة
+    // دي مش بتتكرر.
+    final baseline = await _approvedCounterBaseline(teacherUid);
+
+    await _firestore.runTransaction((transaction) async {
+      final teacherSnapshot = await transaction.get(teacherRef);
+      final assistantSnapshot = await transaction.get(assistantRef);
+
+      if (!assistantSnapshot.exists) {
+        throw Exception('طلب المساعد غير موجود.');
+      }
+      final assistantData = assistantSnapshot.data() ?? {};
+      if (assistantData['teacherId'] != teacherUid) {
+        throw Exception('طلب المساعد ده مش تابع للمدرس ده.');
+      }
+      // قبول مكرر لنفس المساعد مايزوّدش العدّاد تاني.
+      if (assistantData['status'] == 'approved') return;
+
+      final teacherData = teacherSnapshot.data() ?? {};
       final maxAssistants =
-          (teacherDocument.data()?['maxAssistants'] as num?)?.toInt() ?? 2;
-      final approvedAssistants = await _users
-          .where('teacherId', isEqualTo: teacherUid)
-          .where('status', isEqualTo: 'approved')
-          .get();
-      if (approvedAssistants.docs.length >= maxAssistants) {
+          (teacherData['maxAssistants'] as num?)?.toInt() ?? 2;
+      final stored = (teacherData['approvedAssistantsCount'] as num?)?.toInt();
+      final approvedCount = stored ?? baseline;
+
+      if (!bypassAssistantLimit && approvedCount >= maxAssistants) {
         throw Exception(
           'وصلت للحد الأقصى المسموح به من المساعدين ($maxAssistants). يُرجى ترقية اشتراكك.',
         );
       }
-    }
 
-    await _users.doc(assistantUid).update({
-      'status': 'approved',
-      'permissions': kDefaultAssistantPermissions,
+      transaction.update(teacherRef, {
+        'approvedAssistantsCount': approvedCount + 1,
+      });
+      transaction.update(assistantRef, {
+        'status': 'approved',
+        'permissions': kDefaultAssistantPermissions,
+      });
     });
+  }
+
+  /// عدد المساعدين المقبولين دلوقتي، ومصدره العدّاد لو موجود.
+  /// الحساب بالاستعلام بيحصل مرة واحدة بس للمدرس اللي لسه من غير عدّاد.
+  Future<int> _approvedCounterBaseline(String teacherUid) async {
+    final teacherDocument = await _users.doc(teacherUid).get();
+    final counter =
+        (teacherDocument.data()?['approvedAssistantsCount'] as num?)?.toInt();
+    if (counter != null) return counter;
+    final approvedAssistants = await _users
+        .where('teacherId', isEqualTo: teacherUid)
+        .where('status', isEqualTo: 'approved')
+        .get();
+    return approvedAssistants.docs.length;
   }
 
   @override
@@ -117,10 +154,34 @@ class FirebaseAssistantRepository implements AssistantRepository {
   }
 
   @override
-  Future<void> removeAssistant(String assistantUid) {
-    return _users.doc(assistantUid).update({
-      'status': 'removed',
-      'teacherId': FieldValue.delete(),
+  Future<void> removeAssistant(String assistantUid) async {
+    final assistantRef = _users.doc(assistantUid);
+    await _firestore.runTransaction((transaction) async {
+      final assistantSnapshot = await transaction.get(assistantRef);
+      if (!assistantSnapshot.exists) return;
+
+      final assistantData = assistantSnapshot.data() ?? {};
+      final teacherId = assistantData['teacherId'] as String?;
+      final wasApproved = assistantData['status'] == 'approved';
+
+      // الإزالة بتنقّص العدّاد، بس لو المساعد كان مقبول والعدّاد موجود.
+      if (wasApproved && teacherId != null && teacherId.isNotEmpty) {
+        final teacherRef = _users.doc(teacherId);
+        final teacherSnapshot = await transaction.get(teacherRef);
+        final stored =
+            (teacherSnapshot.data()?['approvedAssistantsCount'] as num?)
+                ?.toInt();
+        if (stored != null && stored > 0) {
+          transaction.update(teacherRef, {
+            'approvedAssistantsCount': stored - 1,
+          });
+        }
+      }
+
+      transaction.update(assistantRef, {
+        'status': 'removed',
+        'teacherId': FieldValue.delete(),
+      });
     });
   }
 

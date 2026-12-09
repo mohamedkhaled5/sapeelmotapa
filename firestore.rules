@@ -250,6 +250,13 @@ service cloud.firestore {
         request.auth.uid == uid
         || isAdmin()
         || isApprovedAssistantOf(uid)
+        // المدرس بيقرا وثيقة مساعده جوه معاملة قبول/إزالة عشان يعدّل
+        // العدّاد. نفس شرط الـ list تحت، فمفيش وثيقة زيادة بتتفتح.
+        || (
+          myProfileExists()
+          && myProfile().role == 'teacher'
+          && resource.data.get('teacherId', '') == request.auth.uid
+        )
       );
 
       // المدرس محتاج يقرا وثائق المساعدين بتوعه عشان شاشة إدارة
@@ -336,6 +343,14 @@ service cloud.firestore {
         || (
           request.auth.uid == uid
           && onlyFieldsChanged(['name', 'photoUrl', 'inviteCode'])
+        )
+        // عدّاد المساعدين المقبولين: بيتزوّد وينقّص في نفس معاملة قبول أو
+        // إزالة المساعد، عشان الحد الأقصى ما يتعداش بقبولين متزامنين.
+        || (
+          request.auth.uid == uid
+          && onlyFieldsChanged(['approvedAssistantsCount'])
+          && request.resource.data.approvedAssistantsCount is int
+          && request.resource.data.approvedAssistantsCount >= 0
         )
         || isSubscriptionCodeUserUpdate(uid)
         || (
