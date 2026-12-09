@@ -1,0 +1,18 @@
+# انسخ الملف ده لـ android/key.properties واملا القيم اللي تحت.
+# الملف الحقيقي (key.properties) ومفتاح التوقيع (.jks) مايتعملهمش commit.
+#
+# ليه؟ نسخة release الحالية موقّعة بمفتاح debug، وجوجل بلاي بيرفض أي نسخة
+# موقّعة بمفتاح debug. والمفتاح اللي هتوقّع بيه أول نسخة هو نفسه اللي لازم
+# توقّع بيه كل التحديثات بعد كده.
+
+# 1) اسم الحزمة النهائي. لازم ما يبدأش بـ com.example.
+#    اختار دومين تملكه، مثال: com.mohamedkhaled.sabeel
+#    تحذير: بعد أول نشر على جوجل بلاي ما ينفعش يتغير.
+applicationId=com.yourdomain.sabeel
+
+# 2) بيانات مفتاح التوقيع (تطلعها بأمر keytool مرة واحدة وتحتفظ بيها)
+storePassword=CHANGE_ME
+keyPassword=CHANGE_ME
+keyAlias=upload
+# مسار ملف المفتاح، بالنسبة لمجلد android/app
+storeFile=upload-keystore.jks
