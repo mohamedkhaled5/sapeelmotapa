@@ -278,6 +278,15 @@ class _GroupsDisplayScreenState extends State<GroupsDisplayScreen> {
           } else {
             groupIds.remove(groupId);
             await writer.update(studentDoc.reference, {"groupIds": groupIds});
+            // أنشطة الطالب في المجموعة المحذوفة كانت بتفضل معلّقة على
+            // مجموعة مش موجودة ومش بتظهر في أي مكان.
+            final orphaned = await studentDoc.reference
+                .collection("activities")
+                .where("groupId", isEqualTo: groupId)
+                .get();
+            for (final activity in orphaned.docs) {
+              await writer.delete(activity.reference);
+            }
           }
         }
         await writer.delete(FirestorePaths.groups.doc(groupId));
