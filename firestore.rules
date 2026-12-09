@@ -698,8 +698,8 @@ service cloud.firestore {
         && request.resource.data.conectWithWhatsApp is bool;
 
       allow update: if (
-          request.auth != null
-          && request.auth.uid == teacherId
+          // المساعد المعتمد بيكتب كود الطالب برضه، مش المدرس بس.
+          belongsToTeacher(teacherId)
           && onlyFieldsChanged(['studentCode', 'teacherName'])
           && hasPermission(teacherId, 'students')
         )
