@@ -51,14 +51,21 @@ class PushNotificationService {
   }
 
   Future<void> saveReceivedMessage(RemoteMessage message) async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final data = message.data;
+    // في معالج الخلفية (التطبيق مقفول) مفيش مستخدم مسجل في الـ isolate،
+    // فالإشعار كان بيتجاهل ومش بيتسجل في قائمة إشعارات التطبيق. بقى
+    // بياخد uid من بيانات الرسالة نفسها لما مفيش مستخدم مسجل.
+    final uid =
+        FirebaseAuth.instance.currentUser?.uid ??
+        (data['uid']?.toString().trim().isNotEmpty == true
+            ? data['uid'].toString().trim()
+            : null);
     if (uid == null) {
       debugPrint('تعذر حفظ الإشعار لعدم وجود مستخدم مسجل الدخول.');
       return;
     }
 
     final notification = message.notification;
-    final data = message.data;
     final title = notification?.title?.trim().isNotEmpty == true
         ? notification!.title!.trim()
         : (data['title']?.toString().trim().isNotEmpty == true
