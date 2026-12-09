@@ -24,7 +24,6 @@ class AdminManageUsersScreen extends StatefulWidget {
 class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
   final _subscriptionService = SubscriptionDependencies.createService();
 
-  bool _isLoading = false;
   String? _message;
   bool _isError = false;
 
@@ -48,7 +47,6 @@ class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
     }
 
     setState(() {
-      _isLoading = true;
       _message = null;
     });
 
@@ -71,7 +69,6 @@ class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
     } catch (e) {
       _showMessage('❌ حدث خطأ: $e', isError: true);
     } finally {
-      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -83,7 +80,6 @@ class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
     }
 
     setState(() {
-      _isLoading = true;
       _message = null;
     });
 
@@ -99,7 +95,6 @@ class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
     } catch (e) {
       _showMessage('❌ حدث خطأ: $e', isError: true);
     } finally {
-      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -132,7 +127,6 @@ class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
     if (confirm != true) return;
 
     setState(() {
-      _isLoading = true;
       _message = null;
     });
 
@@ -147,7 +141,6 @@ class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
     } catch (e) {
       _showMessage('❌ حدث خطأ: $e', isError: true);
     } finally {
-      if (mounted) setState(() => _isLoading = false);
     }
   }
 

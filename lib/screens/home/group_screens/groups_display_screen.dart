@@ -27,7 +27,6 @@ const _kHint = Color(0xFF64748B); // التلميحات
 const _kCardBorder = Color(0xFFE2E8F0); // الحدود الناعمة
 const _kDanger = Color(0xFFEF4444); // أحمر مرجاني
 const _kDangerBg = Color(0xFFFEF2F2); // خلفية التنبيه الخفيفة
-const _kSuccess = Color(0xFF10B981); // أخضر زمردي
 
 class GroupsDisplayScreen extends StatefulWidget {
   const GroupsDisplayScreen({super.key});

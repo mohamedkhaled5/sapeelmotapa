@@ -4,9 +4,7 @@ import 'package:seba/features/auth/firestore_path.dart';
 import 'package:seba/model/group_model.dart';
 
 const _kNavy = Color(0xFF16213E);
-const _kIconBg = Color(0xFFEAF1FB);
 const _kCardBorder = Color(0xFFEBEEF3);
-const _kPageBg = Color(0xFFF6F8FB);
 
 /// ويدجت قابل لإعادة الاستخدام لاختيار مجموعة عبر شجرة:
 /// مادة -> صف دراسي (متاح فعليًا لهذه المادة) -> معاد (مجموعة فعلية).
@@ -242,10 +240,6 @@ class _SelectGroupTreeWidgetState extends State<SelectGroupTreeWidget> {
 
         return Column(
           children: allGroups.map((group) {
-            final label =
-                "${group.daysName ?? ''}"
-                "${(group.name?.isNotEmpty ?? false) ? ' (${group.name})' : ''}";
-
             return InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () {

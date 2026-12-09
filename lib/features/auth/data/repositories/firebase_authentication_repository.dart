@@ -124,12 +124,7 @@ class FirebaseAuthenticationRepository implements AuthenticationRepository {
     await _ensureGoogleSignInInitialized();
 
     final GoogleSignInAccount googleUser;
-    try {
-      googleUser = await _googleSignIn.authenticate();
-    } on GoogleSignInException catch (e) {
-
-      rethrow;
-    }
+    googleUser = await _googleSignIn.authenticate();
 
     final idToken = googleUser.authentication.idToken;
     final authorization = await googleUser.authorizationClient

@@ -24,7 +24,6 @@ const _kPrimary = Color(0xFF4F46E5); // بنفسجي نيلي عصري
 const _kPrimaryLight = Color(0xFFEEF2FF); // خلفية زاهية خفيفة
 const _kNavy = Color(0xFF0F172A); // نصوص وداكن
 const _kNavyLight = Color(0xFF334155); // نصوص فرعية
-const _kIconBg = Color(0xFFF1F5F9); // خلفية الأيقونات
 const _kPageBg = Color(0xFFF8FAFC); // خلفية الصفحة
 const _kHint = Color(0xFF64748B); // التلميحات
 const _kCardBorder = Color(0xFFE2E8F0); // الحدود الناعمة

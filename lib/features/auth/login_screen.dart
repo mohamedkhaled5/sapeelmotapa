@@ -9,7 +9,6 @@ import 'package:seba/features/auth/forgot_password_screen.dart';
 import 'package:seba/features/parent/screens/parent_register_screen.dart';
 
 const _kNavy = Color(0xFF16213E);
-const _kNavyLight = Color(0xFF24365C);
 const _kPageBg = Color(0xFFF6F8FB);
 const _kCardBorder = Color(0xFFEBEEF3);
 const _kIconBg = Color(0xFFEAF8EF);

@@ -1,4 +1,3 @@
-import 'package:awesome_dialog/awesome_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:seba/features/auth/auth_service.dart';
 import 'package:seba/features/auth/auth_dependencies.dart';
@@ -53,19 +52,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     inviteCodeController.dispose();
     subscriptionCodeController.dispose();
     super.dispose();
-  }
-
-  /// إظهار مسحه "التسجيل كمساعد غير متاح حاليًا، سوف تفعيله قريباً" في حالة التسجيل كمساعد
-  void _showComingSoonDialog() {
-    AwesomeDialog(
-      context: context,
-      dialogType: DialogType.info,
-      animType: AnimType.rightSlide,
-      title: 'قريبًا',
-      desc: 'التسجيل كمساعد غير متاح حاليًا، وسيتم تفعيله قريبًا.',
-      btnOkText: 'حسنًا',
-      btnOkOnPress: () {},
-    ).show();
   }
 
   /// دالة التنفيذ الرئيسية للتسجيل

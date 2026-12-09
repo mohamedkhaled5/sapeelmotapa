@@ -78,5 +78,3 @@ class StudentCodeService {
     return 'SBL-${part()}-${part()}';
   }
 }
-
-class _CodeCollision implements Exception {}

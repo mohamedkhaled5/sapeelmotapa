@@ -18,7 +18,6 @@ class _ContactInfo {
   static const String aboutText = "سبيل هي منظمه برمجيه تحت الإنشاء ";
 
   static const String whatsappNumber = "+201010834302"; // بصيغة دولية
-  static const String phoneNumber = "+201010834302";
   static const String email = "mk2020mohamed@gmail.com";
   // static const String facebookUrl = "https://facebook.com/yourpage";
 }

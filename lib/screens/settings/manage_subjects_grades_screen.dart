@@ -5,13 +5,11 @@ import 'package:seba/model/grade_model.dart';
 import 'package:seba/model/subject_model.dart';
 
 const _kNavy = Color(0xFF16213E);
-const _kNavyLight = Color(0xFF24365C);
 const _kIconBg = Color(0xFFEAF1FB);
 const _kPageBg = Color(0xFFF6F8FB);
 const _kHint = Color(0xFF9AA3B2);
 const _kCardBorder = Color(0xFFEBEEF3);
 const _kDanger = Color(0xFFD1483F);
-const _kDangerBg = Color(0xFFFBE9E7);
 
 /// شاشة إدارة المواد والصفوف الدراسية - خاصة بالمستخدم الحالي فقط.
 class ManageSubjectsGradesScreen extends StatefulWidget {

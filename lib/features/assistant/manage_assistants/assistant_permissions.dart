@@ -7,7 +7,6 @@ const _kPageBg = Color(0xFFF6F8FB);
 const _kCardBorder = Color(0xFFEBEEF3);
 const _kIconBg = Color(0xFFEAF1FB);
 const _kSuccess = Color(0xFF2E9E6B);
-const _kDanger = Color(0xFFD1483F);
 
 class PermissionsEditorSheet extends StatefulWidget {
   const PermissionsEditorSheet({super.key, required this.assistant});

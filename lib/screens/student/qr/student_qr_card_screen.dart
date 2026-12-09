@@ -16,7 +16,6 @@ import 'package:seba/features/assistant/teacher_logo_storage.dart';
 import 'package:seba/model/student_model.dart';
 
 const _kPrimary = Color(0xFF4F46E5);
-const _kPrimaryLight = Color(0xFFEEF2FF);
 const _kNavy = Color(0xFF0F172A);
 const _kHint = Color(0xFF64748B);
 const _kPageBg = Color(0xFFF8FAFC);
