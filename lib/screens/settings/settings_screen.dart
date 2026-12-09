@@ -145,7 +145,7 @@ class SettingsScreen extends StatelessWidget {
               icon: Icons.groups_2_rounded,
               iconColor: const Color(0xFF8B5CF6), // بنفسجي ناعم
               title: "إدارة المساعدين",
-              subtitle: "نسخه تجريبيه",
+              subtitle: "الموافقة على المساعدين وصلاحياتهم",
               onTap: () {
                 Navigator.push(
                   context,
