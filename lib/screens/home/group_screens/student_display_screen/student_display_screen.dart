@@ -333,15 +333,47 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
   }
 
   Future<void> addAttendance(StudentModel student, bool isPresent) async {
-    await FirestorePaths.studentActivities(student.id!).add(
-      ActivityModel(
-        studentRating: studentRating,
-        type: ActivityType.attendance.name,
-        date: DateTime.now().toIso8601String(),
-        groupId: widget.groupId,
-        attendancePresent: isPresent,
-      ).toMap(),
-    );
+    final activities = FirestorePaths.studentActivities(student.id!);
+    final now = DateTime.now();
+
+    // كل ضغطة كانت بتضيف وثيقة نشاط جديدة، فدبل تاب أو جهازين بيعملوا
+    // سجلات حضور مكررة لنفس اليوم. بنشوف لو فيه سجل حضور للطالب في
+    // المجموعة دي النهاردة ونعدّله بدل ما نضيف واحد تاني.
+    DocumentReference<Map<String, dynamic>>? todayRecord;
+    final existing = await activities
+        .where('type', isEqualTo: ActivityType.attendance.name)
+        .get();
+    for (final document in existing.docs) {
+      final data = document.data();
+      if (data['groupId'] != widget.groupId) continue;
+      final dateValue = data['date'];
+      if (dateValue is! String) continue;
+      final date = DateTime.tryParse(dateValue)?.toLocal();
+      if (date == null) continue;
+      if (date.year == now.year &&
+          date.month == now.month &&
+          date.day == now.day) {
+        todayRecord = document.reference;
+        break;
+      }
+    }
+
+    if (todayRecord != null) {
+      await todayRecord.update({
+        'attendancePresent': isPresent,
+        'date': now.toIso8601String(),
+      });
+    } else {
+      await activities.add(
+        ActivityModel(
+          studentRating: studentRating,
+          type: ActivityType.attendance.name,
+          date: now.toIso8601String(),
+          groupId: widget.groupId,
+          attendancePresent: isPresent,
+        ).toMap(),
+      );
+    }
     if (mounted) {
       setState(() {
         _todayAttendanceStatsKey = null;
