@@ -1,11 +1,11 @@
 {
-    "name": "seba",
-    "short_name": "seba",
+    "name": "سبيل",
+    "short_name": "سبيل",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "سبيل: إدارة مجموعات تحفيظ القرآن والطلاب والحضور والدرجات.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
