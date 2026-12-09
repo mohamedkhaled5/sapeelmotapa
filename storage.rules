@@ -1,0 +1,27 @@
+rules_version = '2';
+
+// قواعد Firebase Storage.
+// الملف ده جديد: المشروع ماكانش فيه Storage rules خالص.
+// التطبيق الحالي مش بيرفع أي ملفات على Storage، فالملف ده جاهز
+// للوقت اللي هيتفعّل فيه رفع صور المستخدمين.
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // صورة كل مستخدم في مجلد باسم الـ uid بتاعه.
+    // أي مستخدم مسجل يقدر يقرا، وصاحب المجلد بس هو اللي يكتب.
+    match /avatars/{uid}/{fileName} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if request.auth != null
+        && request.auth.uid == uid;
+    }
+
+    // أي مسار تاني مقفول.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
