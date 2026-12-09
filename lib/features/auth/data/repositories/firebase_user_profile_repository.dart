@@ -25,9 +25,12 @@ class FirebaseUserProfileRepository implements UserProfileRepository {
     if (user.role == 'assistant' && user.teacherId != null) {
       final teacherDocument = await _users.doc(user.teacherId).get();
       if (teacherDocument.exists) {
-        final subscriptionEnd =
-            (teacherDocument.data()?['subscriptionEnd'] as Timestamp?)
-                ?.toDate();
+        // الحقل اللي بيتكتب فعلاً هو subscription.endDate (شوف
+        // subscription_repository.dart)، مش subscriptionEnd.
+        final subscription = teacherDocument.data()?['subscription'];
+        final subscriptionEnd = subscription is Map<String, dynamic>
+            ? (subscription['endDate'] as Timestamp?)?.toDate()
+            : null;
         if (subscriptionEnd != null &&
             subscriptionEnd.isBefore(DateTime.now())) {
           throw Exception(

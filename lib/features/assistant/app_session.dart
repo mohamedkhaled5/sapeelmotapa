@@ -84,16 +84,20 @@ class AppSession {
 
     // إذا كان الحقل عبارة عن Map فيه تاريخ انتهاء
     if (subscription is Map<String, dynamic>) {
-      final expiryDate = subscription['expiryDate'];
+      // الأسماء اللي الكود بيكتبها فعلاً هي endDate و active. الأسماء
+      // القديمة (expiryDate/status) لسه مدعومة لو فيه وثائق قديمة.
+      final active = subscription['active'];
+      if (active is bool && !active) return false;
+
+      final endDate = subscription['endDate'] ?? subscription['expiryDate'];
+      if (endDate is Timestamp) {
+        return endDate.toDate().isAfter(DateTime.now());
+      }
+
       final status = subscription['status'];
+      if (status is String) return status == 'active' || status == 'valid';
 
-      if (expiryDate != null && expiryDate is Timestamp) {
-        return expiryDate.toDate().isAfter(DateTime.now());
-      }
-
-      if (status != null) {
-        return status == 'active' || status == 'valid';
-      }
+      if (active is bool) return active;
     }
 
     // إذا كان الحقل String مباشر (مثلاً: "active")
