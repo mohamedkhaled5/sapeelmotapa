@@ -1,7 +1,4 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:seba/features/subscription/presentation/screens/subscription_expired_screen.dart';
-import 'package:seba/features/subscription/subscription_dependencies.dart';
 import 'package:seba/screens/home/group_screens/groups_display_screen.dart';
 
 class HomePageScreen extends StatefulWidget {
@@ -12,68 +9,17 @@ class HomePageScreen extends StatefulWidget {
 }
 
 class _HomePageScreenState extends State<HomePageScreen> {
-  Timer? _subscriptionTimer;
-  final _subscriptionService = SubscriptionDependencies.createService();
-
-  @override
-  void initState() {
-    super.initState();
-    _startSubscriptionCheck();
-  }
-
-  void _startSubscriptionCheck() {
-    // يفحص حالة الاشتراك كل 5 ثواني
-    _subscriptionTimer = Timer.periodic(const Duration(seconds: 5), (
-      timer,
-    ) async {
-      try {
-        final account = await _subscriptionService.getCurrentAccount();
-        if (account == null) return;
-
-        final subscription = await _subscriptionService.getSubscription(
-          account.uid,
-        );
-        if (subscription != null && !subscription.isValid) {
-          timer.cancel();
-
-          if (mounted) {
-            Navigator.of(context).pushAndRemoveUntil(
-              MaterialPageRoute(
-                builder: (context) => const SubscriptionExpiredScreen(),
-              ),
-              (route) => false,
-            );
-          }
-        }
-      } catch (e) {
-        debugPrint("Error checking subscription: $e");
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    // ⚠️ مهم جداً إلغاء الـ Timer عند الخروج من الصفحة
-    _subscriptionTimer?.cancel();
-    super.dispose();
-  }
+  // فحص الاشتراك مش هنا. الشاشة دي ملفوفة في SubscriptionGuard
+  // (lib/features/auth/auth_wrapper.dart) اللي بيستمع لاشتراك المدرس
+  // ويعرض شاشة التجديد أول ما الاشتراك ينتهي.
+  //
+  // اللي كان هنا Timer.periodic كل 5 ثواني بيعمل قراءتين لـ Firestore
+  // لكل مستخدم طالما الشاشة مفتوحة، والنتيجة نفسها اللي الـ guard بيعملها
+  // من غير أي قراءات زيادة.
 
   @override
   Widget build(BuildContext context) {
     return const GroupsDisplayScreen();
   }
 }
-// import 'package:flutter/material.dart';
-// import 'package:seba/screens/home/group_screens/groups_display_screen.dart';
 
-// /// الصفحة الرئيسية للتطبيق. لا تحتوي على Scaffold خاص بها لتفادي ظهور
-// /// AppBar مزدوج، لأن GroupsDisplayScreen تحتها لها Scaffold وAppBar
-// /// وأزرار (FAB) خاصة بها بالفعل، بما فيها زرار "إضافة طالب" العام.
-// class HomePageScreen extends StatelessWidget {
-//   const HomePageScreen({super.key});
-
-//   @override
-//   Widget build(BuildContext context) {
-//     return const GroupsDisplayScreen();
-//   }
-// }
