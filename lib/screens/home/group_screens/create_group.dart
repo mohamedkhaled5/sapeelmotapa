@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:seba/core/time_utils.dart';
 import 'package:seba/features/auth/firestore_path.dart';
 import 'package:seba/model/group_model.dart';
 import 'package:seba/model/grade_model.dart';
@@ -132,26 +133,13 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     Navigator.pop(context);
   }
 
-  TimeOfDay _parseTime(String time) {
-    final now = DateTime.now();
-    final dateTime = DateTime.parse(
-      "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} "
-      "${_convertTo24Hour(time)}",
-    );
-    return TimeOfDay.fromDateTime(dateTime);
-  }
-
-  String _convertTo24Hour(String time) {
-    final parts = time.split(" ");
-    final hm = parts[0].split(":");
-    int hour = int.parse(hm[0]);
-    final minute = hm[1];
-    final period = parts[1];
-
-    if (period == "PM" && hour != 12) hour += 12;
-    if (period == "AM" && hour == 12) hour = 0;
-
-    return "${hour.toString().padLeft(2, '0')}:$minute:00";
+  /// بيرجّع null لو الوقت المخزّن مش مفهوم، بدل ما يرمي استثناء ويقفل
+  /// الشاشة على المدرس. التفسير نفسه في TimeUtils عشان يتغطى 12 ساعة
+  /// و24 ساعة والأرقام العربية.
+  TimeOfDay? _parseTime(String time) {
+    final minutes = TimeUtils.parseToMinutes(time);
+    if (minutes == null) return null;
+    return TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60);
   }
 
   @override
@@ -166,11 +154,13 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       selectedDaysName = List<String>.from(widget.group!.daysName ?? []);
       selectedNumOfDays = selectedDaysName.length;
 
-      if (widget.group!.startTime != null) {
-        startTime = _parseTime(widget.group!.startTime!);
+      final storedStart = widget.group!.startTime;
+      if (storedStart != null) {
+        startTime = _parseTime(storedStart);
       }
-      if (widget.group!.endTime != null) {
-        endTime = _parseTime(widget.group!.endTime!);
+      final storedEnd = widget.group!.endTime;
+      if (storedEnd != null) {
+        endTime = _parseTime(storedEnd);
       }
     } else {
       selectedNumOfDays = 2;

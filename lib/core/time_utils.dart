@@ -17,7 +17,7 @@ class TimeUtils {
 
     final match = RegExp(
       r'^(\d{1,2}):(\d{2})\s*([APap][Mm]\.?|ص|م)?$',
-    ).firstMatch(raw.trim());
+    ).firstMatch(_toAsciiDigits(raw.trim()));
 
     if (match == null) return null;
 
@@ -37,6 +37,30 @@ class TimeUtils {
 
     if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
     return hour * 60 + minute;
+  }
+
+  /// بيحوّل الأرقام العربية-الهندية (٠١٢...) والفارسية (۰۱۲...) لأرقام
+  /// إنجليزي. بعض الأجهزة ولوحات المفاتيح بتحفظ الوقت بالأرقام دي، والـ
+  /// RegExp بيلاقي أرقام إنجليزي بس.
+  static String _toAsciiDigits(String value) {
+    const arabicIndic = '٠١٢٣٤٥٦٧٨٩';
+    const persian = '۰۱۲۳۴۵۶۷۸۹';
+    final buffer = StringBuffer();
+    for (final rune in value.runes) {
+      final character = String.fromCharCode(rune);
+      final arabicIndex = arabicIndic.indexOf(character);
+      if (arabicIndex >= 0) {
+        buffer.write(arabicIndex);
+        continue;
+      }
+      final persianIndex = persian.indexOf(character);
+      if (persianIndex >= 0) {
+        buffer.write(persianIndex);
+        continue;
+      }
+      buffer.write(character);
+    }
+    return buffer.toString();
   }
 
   static String formatMinutes(int minutes) {
