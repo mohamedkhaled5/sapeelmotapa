@@ -543,9 +543,16 @@ service cloud.firestore {
     // studentCodes
     // ================================================================
     match /studentCodes/{code} {
-      allow get: if isSignedIn()
-        && resource.data.teacherId is string
-        && parentTrackingEnabled(resource.data.teacherId);
+      // القراءة لازم تسمح بالوثيقة غير الموجودة: التطبيق بيقرا الكود
+      // المرشح قبل ما ينشئه عشان يتأكد إنه مش مستخدم. القواعد بترفض
+      // القراءة دي لأن resource بيبقى null، والرفض بيلغي العملية كلها.
+      allow get: if isSignedIn() && (
+        resource == null
+        || (
+          resource.data.teacherId is string
+          && parentTrackingEnabled(resource.data.teacherId)
+        )
+      );
       allow list: if false;
 
       allow create: if isSignedIn()
