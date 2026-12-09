@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:seba/features/auth/auth_service.dart';
+import 'package:seba/features/child_follow/child_follow_screen.dart';
 import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/assistant/manage_assistants/manage_assistants_screen.dart';
 import 'package:seba/screens/settings/about_contact_screen.dart';
@@ -122,6 +123,22 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         children: [
+          // ميزة مستقلة للمدرس: متابعة أبنائه عند مدرسين تانيين.
+          if (AppSession.isTeacher) ...[
+            _settingsTile(
+              icon: Icons.family_restroom_rounded,
+              iconColor: const Color(0xFF0EA5E9),
+              title: "متابعة أبنائي",
+              subtitle: "لو عندك ابن عند مدرس تاني، تابع سجلاته من هنا",
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => const ChildFollowScreen(),
+                ),
+              ),
+            ),
+          ],
+
           if (AppSession.hasPermission('manageSubjectsGrades')) ...[
             _settingsTile(
               icon: Icons.menu_book_rounded,
