@@ -26,6 +26,14 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>التطبيق بيستخدم الكاميرا عشان يقرا كود QR لتسجيل حضور الطلاب.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>التطبيق بيستخدم مكتبة الصور عشان تختار صورة شخصية للطالب أو شعار المجموعة.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
