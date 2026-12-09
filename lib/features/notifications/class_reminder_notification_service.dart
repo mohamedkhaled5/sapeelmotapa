@@ -377,10 +377,10 @@ class ClassReminderNotificationService {
         _preferences?.getStringList(_scheduledIdsKey) ?? const <String>[];
     for (final raw in stored) {
       final id = int.tryParse(raw);
-      if (id != null) await _notifications.cancel(id);
+      if (id != null) await _notifications.cancel(id: id);
     }
     for (final id in _scheduledNotificationIds) {
-      await _notifications.cancel(id);
+      await _notifications.cancel(id: id);
     }
     _scheduledNotificationIds.clear();
     await _preferences?.remove(_scheduledIdsKey);
