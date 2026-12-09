@@ -265,6 +265,8 @@ service cloud.firestore {
 
       allow create: if isSignedIn()
         && request.auth.uid == uid
+        // الحقل uid جوه الوثيقة لازم يساوي صاحب الطلب، مش بس يكون موجود.
+        && request.resource.data.uid == uid
         && request.resource.data.keys().hasAll([
           'role',
           'name',
