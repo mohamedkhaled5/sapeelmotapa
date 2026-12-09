@@ -89,7 +89,6 @@ class _RedeemCodeScreenState extends State<RedeemCodeScreen> {
         }
       });
     } catch (e) {
-      // 🔴 طباعة تفاصيل الخطأ كاملة عشان نعرف الإكسابشن من جاه بالظبط
 
       if (!mounted) return;
 
