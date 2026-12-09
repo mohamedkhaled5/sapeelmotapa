@@ -424,6 +424,41 @@ service cloud.firestore {
       }
 
       // ==============================================================
+      // users/{uid}/linkedTeachers/{teacherId}
+      // فهرس صغير عند ولي الأمر: المدرسين اللي ليه طالب عندهم.
+      // مستند الطالب نفسه مش بيتكتب إلا بكود طالب صحيح، والفهرس ده
+      // مش بيتكتب إلا لو مستند الطالب موجود فعلاً.
+      // ==============================================================
+      match /linkedTeachers/{teacherId} {
+        allow read: if isSignedIn() && request.auth.uid == uid;
+
+        allow create, update: if isSignedIn()
+          && request.auth.uid == uid
+          && myProfileExists()
+          && myProfile().role == 'parent'
+          && request.resource.data.keys().hasAll([
+            'teacherId',
+            'studentIds',
+            'addedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'teacherId',
+            'studentIds',
+            'addedAt'
+          ])
+          && request.resource.data.teacherId == teacherId
+          && request.resource.data.studentIds is list
+          && request.resource.data.studentIds.size() > 0
+          && request.resource.data.studentIds.size() <= 20
+          && request.resource.data.addedAt is timestamp
+          && exists(
+            /databases/$(database)/documents/users/$(uid)/children/$(teacherId + '_' + request.resource.data.studentIds[0])
+          );
+
+        allow delete: if isSignedIn() && request.auth.uid == uid;
+      }
+
+      // ==============================================================
       // users/{uid}/fcmTokens/{tokenId}
       // ==============================================================
       match /fcmTokens/{tokenId} {
@@ -574,6 +609,9 @@ service cloud.firestore {
     // ================================================================
     match /inviteCodes/{code} {
 
+      // القراءة مفتوحة عن قصد: المساعد بيدخل كود الدعوة قبل ما يعمل
+      // حساب، فمفيش مستخدم مسجل وقتها. الوثيقة فيها teacherId بس،
+      // والكود بقى 10 حروف، والدخول بيتحول لطلب مستني موافقة المدرس.
       allow get: if true;
 
       allow list: if isAdmin();
@@ -597,7 +635,15 @@ service cloud.firestore {
           belongsToTeacher(teacherId)
           && planAllowsFeature(teacherId, 'groups')
         )
-        || (isParentRole() && parentTrackingEnabled(teacherId));
+        || (
+          isParentRole()
+          && parentTrackingEnabled(teacherId)
+          // ولي الأمر بيقرا مجموعات المدرسين اللي ليه طالب عندهم بس،
+          // مش مجموعات أي مدرس في التطبيق.
+          && exists(
+            /databases/$(database)/documents/users/$(request.auth.uid)/linkedTeachers/$(teacherId)
+          )
+        );
       allow create: if hasPermission(teacherId, 'createGroup')
         && request.resource.data.keys().hasAll([
           'name',
@@ -741,6 +787,13 @@ service cloud.firestore {
             resource.data.type == 'exam'
             && hasPermission(teacherId, 'exams')
           );
+      }
+
+      // ملاحظات المدرس الخاصة على النشاط. متخزنة لوحدها عشان
+      // ولي الأمر ما يقدرش يقراها، هو بيقرا مستند النشاط بس.
+      match /privateNotes/{noteId} {
+        allow read, write: if belongsToTeacher(teacherId)
+          && hasPermission(teacherId, 'exams');
       }
     }
 
