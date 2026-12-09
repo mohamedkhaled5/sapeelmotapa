@@ -518,13 +518,17 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'teacherId',
           'studentId',
-          'createdAt'
+          'createdAt',
+          'expiresAt'
         ])
         && request.resource.data.keys().hasAll([
           'teacherId',
           'studentId',
-          'createdAt'
+          'createdAt',
+          'expiresAt'
         ])
+        // الكود بقى صالح سنة من تاريخ الإصدار.
+        && request.resource.data.expiresAt is timestamp
         && request.resource.data.studentId is string
         && request.resource.data.teacherId == request.auth.uid
         && exists(
