@@ -252,7 +252,16 @@ service cloud.firestore {
         || isApprovedAssistantOf(uid)
       );
 
-      allow list: if isAdmin();
+      // المدرس محتاج يقرا وثائق المساعدين بتوعه عشان شاشة إدارة
+      // المساعدين تشتغل (الكود بيعمل where('teacherId', '==', uid)).
+      // الشرط بيتحقق لكل وثيقة، فمستحيل يرجع له وثيقة مش بتاعته.
+      allow list: if isAdmin()
+        || (
+          isSignedIn()
+          && myProfileExists()
+          && myProfile().role == 'teacher'
+          && resource.data.get('teacherId', '') == request.auth.uid
+        );
 
       allow create: if isSignedIn()
         && request.auth.uid == uid
@@ -344,6 +353,23 @@ service cloud.firestore {
           && resource.data.teacherId == request.auth.uid
           && hasPermission(request.auth.uid, 'assistantManagement')
           && onlyFieldsChanged(['permissions'])
+        )
+        // قبول المساعد أو رفضه أو إزالته من ناحية المدرس.
+        // teacherId يتساب زي ما هو، أو يتمسح وقت الإزالة بس.
+        || (
+          resource.data.role == 'assistant'
+          && resource.data.teacherId == request.auth.uid
+          && hasPermission(request.auth.uid, 'assistantManagement')
+          && onlyFieldsChanged(['status', 'permissions', 'teacherId'])
+          && request.resource.data.get('status', '') in [
+            'approved',
+            'rejected',
+            'removed'
+          ]
+          && (
+            request.resource.data.get('teacherId', '') == resource.data.teacherId
+            || !('teacherId' in request.resource.data)
+          )
         )
       );
 
