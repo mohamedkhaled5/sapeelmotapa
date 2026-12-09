@@ -146,6 +146,59 @@ class _PendingJoiningRequestsState extends State<PendingJoiningRequests> {
           StreamBuilder<List<RegisteredUser>>(
             stream: _authService.pendingAssistantsStream(widget.teacherId),
             builder: (context, snapshot) {
+              // لو القراءة فشلت (صلاحيات أو شبكة) لازم نقول كده، مش نعرض
+              // "لا توجد طلبات انضمام" وخلاص: القائمة ممكن تكون مليانة.
+              if (snapshot.hasError) {
+                return Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 24,
+                    horizontal: 16,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF1F1),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFF3C7C7)),
+                  ),
+                  child: Column(
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        color: Color(0xFFB42318),
+                      ),
+                      const SizedBox(height: 10),
+                      const Text(
+                        "تعذر تحميل طلبات الانضمام",
+                        style: TextStyle(
+                          fontFamily: "cairo",
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFB42318),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        "القائمة مش فاضية، هي بس مش بتتقري. جرّب تحدّث الصفحة، ولو المشكلة فضلت يبقى في مشكلة في الصلاحيات.",
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: "cairo",
+                          fontSize: 12,
+                          color: Color(0xFF7A271A),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        "${snapshot.error}",
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF7A271A),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
               final assistants = snapshot.data ?? [];
 
               if (assistants.isEmpty) {
