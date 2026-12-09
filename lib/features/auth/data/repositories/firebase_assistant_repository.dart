@@ -89,18 +89,30 @@ class FirebaseAssistantRepository implements AssistantRepository {
     required bool bypassAssistantLimit,
   }) async {
     if (!bypassAssistantLimit) {
-      final teacherDocument = await _users.doc(teacherUid).get();
-      final maxAssistants = teacherDocument.data()?['maxAssistants'] ?? 2;
-      final approvedAssistants = await _users
-          .where('teacherId', isEqualTo: teacherUid)
-          .where('status', isEqualTo: 'approved')
-          .get();
-
-      if (approvedAssistants.docs.length >= maxAssistants) {
-        throw Exception(
-          'وصلت للحد الأقصى المسموح به من المساعدين ($maxAssistants). يُرجى ترقية اشتراكك.',
+      // القراءة والكتابة في transaction واحدة: قراءة العدد وبعدها الكتابة
+      // كانت بتسمح لطلبات متزامنة تعدي الحد، والقواعد نفسها مابتفرضهوش.
+      await _firestore.runTransaction<void>((transaction) async {
+        final teacherDocument = await transaction.get(_users.doc(teacherUid));
+        final maxAssistants =
+            (teacherDocument.data()?['maxAssistants'] as num?)?.toInt() ?? 2;
+        final approvedAssistants = await transaction.get(
+          _users
+              .where('teacherId', isEqualTo: teacherUid)
+              .where('status', isEqualTo: 'approved'),
         );
-      }
+
+        if (approvedAssistants.docs.length >= maxAssistants) {
+          throw Exception(
+            'وصلت للحد الأقصى المسموح به من المساعدين ($maxAssistants). يُرجى ترقية اشتراكك.',
+          );
+        }
+
+        transaction.update(_users.doc(assistantUid), {
+          'status': 'approved',
+          'permissions': kDefaultAssistantPermissions,
+        });
+      });
+      return;
     }
 
     await _users.doc(assistantUid).update({
