@@ -49,7 +49,7 @@ class TimetableConflictService {
       if (startMin == null || endMin == null || endMin <= startMin) continue;
 
       for (final day in group.daysName ?? []) {
-        if (day == null || day.isEmpty) continue;
+        if (day.isEmpty) continue;
 
         byDay
             .putIfAbsent(day, () => [])
