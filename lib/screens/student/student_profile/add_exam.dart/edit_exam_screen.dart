@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:seba/model/activity_model_type.dart';
 import 'package:seba/model/student_model.dart';
@@ -59,10 +60,20 @@ class _EditExamScreenState extends State<EditExamScreen> {
       "currentDegree": currentDegreeController.text,
       "maxDegree": maxDegreeController.text,
       "note": null,
-      "privateNote": privateNote,
+      // الملاحظة الخاصة بقت في privateNotes، وبنمسح النسخة القديمة
+      // اللي كانت جوه المستند لو موجودة.
+      "privateNote": FieldValue.delete(),
       "parentNote": parentNote,
       "isParentNoteVisible": _showParentNote && parentNote != null,
     });
+    final noteRef = FirestorePaths.studentPrivateNotes(
+      widget.student.id!,
+    ).doc(id);
+    if (privateNote == null) {
+      await noteRef.delete();
+    } else {
+      await noteRef.set({'note': privateNote}, SetOptions(merge: true));
+    }
   }
 
   Future<void> pickExamDate() async {
@@ -86,8 +97,27 @@ class _EditExamScreenState extends State<EditExamScreen> {
     maxDegreeController.text = widget.activity.maxDegree ?? "";
     privateNoteController.text =
         widget.activity.privateNote ?? widget.activity.note ?? '';
+    _loadPrivateNote();
     parentNoteController.text = widget.activity.parentNote ?? '';
     _showParentNote = widget.activity.isParentNoteVisible ?? false;
+  }
+
+  /// الملاحظة الخاصة بقت في مستند منفصل، فبنجيبها لما الشاشة تفتح.
+  Future<void> _loadPrivateNote() async {
+    final activityId = widget.activity.id;
+    final studentId = widget.student.id;
+    if (activityId == null || studentId == null) return;
+    try {
+      final snapshot = await FirestorePaths.studentPrivateNotes(
+        studentId,
+      ).doc(activityId).get();
+      final note = snapshot.data()?['note'] as String?;
+      if (note != null && note.isNotEmpty && mounted) {
+        setState(() => privateNoteController.text = note);
+      }
+    } catch (_) {
+      // لو القراءة فشلت بنكمل بالملاحظة اللي في المستند القديم.
+    }
   }
 
   @override

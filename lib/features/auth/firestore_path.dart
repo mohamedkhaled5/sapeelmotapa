@@ -31,4 +31,10 @@ class FirestorePaths {
   static CollectionReference<Map<String, dynamic>> studentActivities(
     String studentId,
   ) => students.doc(studentId).collection('activities');
+
+  /// ملاحظات المدرس الخاصة على النشاط، بعيد عن المستند اللي
+  /// ولي الأمر بيقراه.
+  static CollectionReference<Map<String, dynamic>> studentPrivateNotes(
+    String studentId,
+  ) => students.doc(studentId).collection('privateNotes');
 }

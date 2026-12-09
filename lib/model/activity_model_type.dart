@@ -66,7 +66,8 @@ class ActivityModel {
       "note": note,
       "studentRating": studentRating,
     };
-    if (privateNote != null) data['privateNote'] = privateNote;
+    // الملاحظة الخاصة مش بتتخزن في مستند النشاط: ولي الأمر بيقرا
+    // المستند ده. بتتخزن في privateNotes/{id} بدالها.
     if (parentNote != null) data['parentNote'] = parentNote;
     if (isParentNoteVisible != null) {
       data['isParentNoteVisible'] = isParentNoteVisible;

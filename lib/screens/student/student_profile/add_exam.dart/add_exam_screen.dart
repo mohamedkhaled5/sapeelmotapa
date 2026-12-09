@@ -106,9 +106,15 @@ class _AddExamScreenState extends State<AddExamScreen> {
       );
 
       // ✅ 2. حفظ النشاط في Firestore
-      await FirestorePaths.studentActivities(
+      final activityRef = FirestorePaths.studentActivities(
         widget.student.id!,
-      ).add(activity.toMap());
+      ).doc();
+      await activityRef.set(activity.toMap());
+      if (privateNote != null) {
+        await FirestorePaths.studentPrivateNotes(
+          widget.student.id!,
+        ).doc(activityRef.id).set({'note': privateNote});
+      }
 
       // ✅ 3. التحقق من شروط إرسال الرسالة
       if (_shouldSendWhatsAppMessage() && mounted) {
