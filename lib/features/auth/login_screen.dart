@@ -126,13 +126,18 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _loginWithGoogle() async {
+    final role = await _pickGoogleRole();
+    if (role == null || !mounted) return;
+    final confirmed = await _confirmGoogleRole(role);
+    if (!confirmed || !mounted) return;
+
     setState(() {
       isLoading = true;
       errorMessage = null;
     });
 
     try {
-      await _authService.signInWithGoogle();
+      await _authService.signInWithGoogle(role: role);
     } catch (e) {
       if (mounted) {
         setState(() => errorMessage = "تعذر تسجيل الدخول عبر Google");
@@ -142,6 +147,183 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() => isLoading = false);
       }
     }
+  }
+
+  /// اختيار الدور صريح قبل ما حساب Google يتعمل.
+  Future<String?> _pickGoogleRole() {
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text(
+          'انت مين في التطبيق؟',
+          style: TextStyle(fontFamily: 'cairo', fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'الاختيار ده بيتحدد مرة واحدة وقت إنشاء الحساب ومش بيتغير بعد كده.',
+              style: TextStyle(fontFamily: 'cairo', fontSize: 12, height: 1.6),
+            ),
+            const SizedBox(height: 14),
+            _roleOption(
+              context,
+              icon: Icons.school_rounded,
+              title: 'مدرس',
+              subtitle: 'بتابع مجموعات وطلاب وحضور ودرجات',
+              value: 'teacher',
+            ),
+            const SizedBox(height: 10),
+            _roleOption(
+              context,
+              icon: Icons.family_restroom_rounded,
+              title: 'ولي أمر',
+              subtitle: 'بتابع سجلات ابني عند المدرس',
+              value: 'parent',
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إلغاء', style: TextStyle(fontFamily: 'cairo')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _roleOption(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required String value,
+  }) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => Navigator.pop(context, value),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: const Color(0xFF4F46E5)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontFamily: 'cairo',
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontFamily: 'cairo',
+                      fontSize: 11,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// خطوة تأكيد: المستخدم بيكتب اسم الدور بنفسه، عشان الاختيار الغلط
+  /// يتوقف هنا بدل ما يتحول لحساب بالدور الغلط.
+  Future<bool> _confirmGoogleRole(String role) async {
+    final word = role == 'parent' ? 'ولي أمر' : 'مدرس';
+    final meaning = role == 'parent'
+        ? 'ولي الأمر بيمتابع سجلات ابنه عند المدرس، ومش بيدير مجموعات ولا طلاب.'
+        : 'المدرس بيدير مجموعات وطلاب وحضور ودرجات، وبيدّي أكواد للطلاب.';
+    final controller = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text(
+          'تأكيد الاختيار',
+          style: TextStyle(fontFamily: 'cairo', fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              meaning,
+              style: const TextStyle(fontFamily: 'cairo', height: 1.7),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'الدور بيتحدد مرة واحدة ومش بيتغير من التطبيق بعد كده.',
+              style: const TextStyle(
+                fontFamily: 'cairo',
+                height: 1.7,
+                color: Color(0xFFB91C1C),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'لو متأكد، اكتب الكلمة دي بالظبط في الخانة: $word',
+              style: const TextStyle(fontFamily: 'cairo', height: 1.6),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontFamily: 'cairo'),
+              decoration: const InputDecoration(
+                hintText: 'اكتب الكلمة هنا',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('رجوع', style: TextStyle(fontFamily: 'cairo')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(
+              context,
+              _normalizeWord(controller.text) == _normalizeWord(word),
+            ),
+            child: const Text('تأكيد', style: TextStyle(fontFamily: 'cairo')),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (confirmed == false && mounted) {
+      setState(() => errorMessage = 'الكلمة مش مطابقة، جرّب تاني');
+    }
+    return confirmed == true;
+  }
+
+  /// مقارنة الكلمة بعد توحيد المسافات وأشكال الألف والياء، عشان اختلاف
+  /// الكتابة البسيط ما يمنعش التسجيل.
+  String _normalizeWord(String value) {
+    return value
+        .trim()
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .replaceAll('أ', 'ا')
+        .replaceAll('إ', 'ا')
+        .replaceAll('آ', 'ا')
+        .replaceAll('ى', 'ي');
   }
 
   @override

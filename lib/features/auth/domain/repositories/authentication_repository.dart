@@ -22,7 +22,8 @@ abstract interface class AuthenticationRepository {
     required String inviteCode,
   });
 
-  Future<void> signInWithGoogle();
+  /// [role] بيحدده المستخدم بنفسه وقت أول تسجيل: teacher أو parent.
+  Future<void> signInWithGoogle({required String role});
 
   Future<void> signOutGoogle();
 

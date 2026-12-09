@@ -5,5 +5,6 @@ class SignInWithGoogleUseCase {
 
   final AuthenticationRepository _repository;
 
-  Future<void> call() => _repository.signInWithGoogle();
+  Future<void> call({required String role}) =>
+      _repository.signInWithGoogle(role: role);
 }

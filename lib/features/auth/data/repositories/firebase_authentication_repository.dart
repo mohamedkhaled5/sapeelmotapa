@@ -120,7 +120,7 @@ class FirebaseAuthenticationRepository implements AuthenticationRepository {
   }
 
   @override
-  Future<void> signInWithGoogle() async {
+  Future<void> signInWithGoogle({required String role}) async {
     await _ensureGoogleSignInInitialized();
 
     final GoogleSignInAccount googleUser;
@@ -146,6 +146,17 @@ class FirebaseAuthenticationRepository implements AuthenticationRepository {
     final userSnapshot = await userRef.get();
 
     if (!userSnapshot.exists) {
+      // الدور جه من اختيار المستخدم في شاشة تسجيل الدخول، مش ثابت.
+      if (role == 'parent') {
+        await userRef.set({
+          'uid': user.uid,
+          'name': user.displayName ?? '',
+          'email': user.email ?? '',
+          'role': 'parent',
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+        return;
+      }
       final inviteCode = await _inviteCodeStore.generateUniqueCode(user.uid);
       final userModel = UserModel(
         uid: user.uid,

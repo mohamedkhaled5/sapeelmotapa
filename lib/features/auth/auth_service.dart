@@ -95,8 +95,8 @@ class AuthService {
   /// بينشئله التطبيق تلقائيًا حساب "مدرس" (بكود دعوة خاص بيه)، لأن
   /// المساعد لازم يسجل بالإيميل وكلمة المرور فقط عشان يقدر يدخل كود
   /// المدرس أثناء التسجيل - جوجل مفيهوش خطوة زي دي.
-  Future<void> signInWithGoogle() async {
-    return AuthDependencies.signInWithGoogle();
+  Future<void> signInWithGoogle({required String role}) async {
+    return AuthDependencies.signInWithGoogle(role: role);
   }
 
   Future<void> resetPassword(String email) async {

@@ -87,7 +87,7 @@ void main() {
   test('Google sign-in use case delegates to repository', () async {
     final repository = _FakeAuthenticationRepository();
 
-    await SignInWithGoogleUseCase(repository).call();
+    await SignInWithGoogleUseCase(repository).call(role: 'teacher');
 
     expect(repository.googleSignInCalled, isTrue);
   });
@@ -265,7 +265,7 @@ class _FakeAuthenticationRepository implements AuthenticationRepository {
   }
 
   @override
-  Future<void> signInWithGoogle() async {
+  Future<void> signInWithGoogle({required String role}) async {
     googleSignInCalled = true;
   }
 
