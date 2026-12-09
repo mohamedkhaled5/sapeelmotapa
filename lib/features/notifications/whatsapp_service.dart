@@ -172,14 +172,19 @@ class WhatsAppService {
 
   /// تنسيق رقم الهاتف للصيغة الدولية
   String _formatPhoneNumber(String phone) {
-    String cleaned = phone.replaceAll(RegExp(r'[^\d]'), '');
+    var cleaned = phone.replaceAll(RegExp(r'[^\d]'), '');
+    if (cleaned.isEmpty) return cleaned;
 
-    if (cleaned.startsWith('0')) {
-      cleaned = cleaned.substring(1);
+    // 00 هي بادئة الاتصال الدولي، و0020 معناها +20. الكود القديم كان
+    // بيلزق 20 قدام أي رقم مش بادئ بـ20، فـ 0020 كان بيطلع 20020 والرقم
+    // السعودي كان بيطلع غلط.
+    while (cleaned.startsWith('00')) {
+      cleaned = cleaned.substring(2);
     }
 
-    if (!cleaned.startsWith('20')) {
-      cleaned = '20$cleaned';
+    // رقم مصري محلي: 0 + باقي الرقم (01012345678) → 201012345678
+    if (cleaned.startsWith('0') && !cleaned.startsWith('20')) {
+      return '20${cleaned.substring(1)}';
     }
 
     return cleaned;
