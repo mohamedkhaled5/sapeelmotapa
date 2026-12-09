@@ -67,11 +67,14 @@ class _LoginScreenState extends State<LoginScreen> {
     } on FirebaseAuthException catch (e) {
       // ✅ التأكد من أن الشاشة لا تزال موجودة قبل تحديثها
       if (mounted) {
-        if (e.code == 'user-not-found') {
-          setState(() => errorMessage = "لا يوجد حساب بهذا البريد الإلكتروني");
-        } else if (e.code == 'wrong-password' ||
+        // رسالة واحدة للحالتين: التفريق بينهم بيسمح بمعرفة الإيميلات
+        // المسجلة عندنا.
+        if (e.code == 'user-not-found' ||
+            e.code == 'wrong-password' ||
             e.code == 'invalid-credential') {
-          setState(() => errorMessage = "كلمة المرور غير صحيحة");
+          setState(
+            () => errorMessage = "البريد الإلكتروني أو كلمة المرور غير صحيحة",
+          );
         } else if (e.code == 'invalid-email') {
           setState(() => errorMessage = "البريد الإلكتروني غير صحيح");
         } else {
