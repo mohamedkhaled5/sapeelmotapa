@@ -219,6 +219,29 @@ service cloud.firestore {
         && myProfile().role == 'parent';
     }
 
+    // ميزة مستقلة: مدرس يتابع أبنائه عند مدرسين تانيين. مش دور،
+    // ومش جزء من ميزة ولي الأمر، ومفتاحها في الباقة childFollow.
+    function hasChildFollowCapability() {
+      return isSignedIn()
+        && myProfileExists()
+        && myProfile().get('childFollowEnabled', false) == true;
+    }
+
+    function childFollowAllowed() {
+      return hasChildFollowCapability()
+        && planAllowsFeature(request.auth.uid, 'childFollow');
+    }
+
+    // المتابع بيشوف نفس اللي ولي الأمر بيشوفه من نفس الطالب.
+    // القرار: كود الطالب لوحده هو اللي بيسمح بالمتابعة، فمفيش أي
+    // اعتماد على إعداد parentTracking عند مدرس الطالب.
+    function isFollowerOf(teacherId, studentId) {
+      return childFollowAllowed()
+        && exists(
+          /databases/$(database)/documents/users/$(request.auth.uid)/children/$(teacherId + '_' + studentId)
+        );
+    }
+
     function hasPermission(teacherId, key) {
       return isSignedIn() && (
         isAdmin()
@@ -250,6 +273,13 @@ service cloud.firestore {
         request.auth.uid == uid
         || isAdmin()
         || isApprovedAssistantOf(uid)
+        // المدرس بيقرا وثيقة مساعده جوه معاملة قبول/إزالة عشان يعدّل
+        // العدّاد. نفس شرط الـ list تحت، فمفيش وثيقة زيادة بتتفتح.
+        || (
+          myProfileExists()
+          && myProfile().role == 'teacher'
+          && resource.data.get('teacherId', '') == request.auth.uid
+        )
       );
 
       // المدرس محتاج يقرا وثائق المساعدين بتوعه عشان شاشة إدارة
@@ -337,6 +367,14 @@ service cloud.firestore {
           request.auth.uid == uid
           && onlyFieldsChanged(['name', 'photoUrl', 'inviteCode'])
         )
+        // عدّاد المساعدين المقبولين: بيتزوّد وينقّص في نفس معاملة قبول أو
+        // إزالة المساعد، عشان الحد الأقصى ما يتعداش بقبولين متزامنين.
+        || (
+          request.auth.uid == uid
+          && onlyFieldsChanged(['approvedAssistantsCount'])
+          && request.resource.data.approvedAssistantsCount is int
+          && request.resource.data.approvedAssistantsCount >= 0
+        )
         || isSubscriptionCodeUserUpdate(uid)
         || (
           request.auth.uid == uid
@@ -355,6 +393,13 @@ service cloud.firestore {
           && resource.data.teacherId == request.auth.uid
           && hasPermission(request.auth.uid, 'assistantManagement')
           && onlyFieldsChanged(['permissions'])
+        )
+        // المدرس بيفعّل ميزة متابعة الأبناء على حسابه بنفسه.
+        || (
+          request.auth.uid == uid
+          && resource.data.role == 'teacher'
+          && onlyFieldsChanged(['childFollowEnabled'])
+          && request.resource.data.childFollowEnabled is bool
         )
         // قبول المساعد أو رفضه أو إزالته من ناحية المدرس.
         // teacherId يتساب زي ما هو، أو يتمسح وقت الإزالة بس.
@@ -386,9 +431,16 @@ service cloud.firestore {
 
         allow create, update: if isSignedIn()
           && request.auth.uid == uid
-          && myProfileExists()
-          && myProfile().role == 'parent'
-          && parentTrackingEnabled(request.resource.data.teacherId)
+          && (
+            (
+              myProfileExists()
+              && myProfile().role == 'parent'
+              && parentTrackingEnabled(request.resource.data.teacherId)
+            )
+            // مسار متابعة الأبناء: كود الطالب لوحده كفاية، ومش محتاج
+            // parentTracking من مدرس الطالب.
+            || childFollowAllowed()
+          )
           && request.resource.data.keys().hasAll([
             'studentCode',
             'teacherId',
@@ -434,8 +486,7 @@ service cloud.firestore {
 
         allow create, update: if isSignedIn()
           && request.auth.uid == uid
-          && myProfileExists()
-          && myProfile().role == 'parent'
+          && (myProfile().role == 'parent' || childFollowAllowed())
           && request.resource.data.keys().hasAll([
             'teacherId',
             'studentIds',
@@ -552,6 +603,12 @@ service cloud.firestore {
           resource.data.teacherId is string
           && parentTrackingEnabled(resource.data.teacherId)
         )
+        // مسار متابعة الأبناء: الكود نفسه هو الإذن، فلازم المتابع يقدر
+        // يقراه حتى لو مدرس الطالب قافل parentTracking.
+        || (
+          childFollowAllowed()
+          && resource.data.teacherId is string
+        )
       );
       allow list: if false;
 
@@ -653,6 +710,14 @@ service cloud.firestore {
           && exists(
             /databases/$(database)/documents/users/$(request.auth.uid)/linkedTeachers/$(teacherId)
           )
+        )
+        || (
+          childFollowAllowed()
+          // مسار متابعة الأبناء: كود الطالب هو الإذن، مش إعداد
+          // parentTracking عند المدرس.
+          && exists(
+            /databases/$(database)/documents/users/$(request.auth.uid)/linkedTeachers/$(teacherId)
+          )
         );
       allow create: if hasPermission(teacherId, 'createGroup')
         && request.resource.data.keys().hasAll([
@@ -710,7 +775,8 @@ service cloud.firestore {
           belongsToTeacher(teacherId)
           && planAllowsFeature(teacherId, 'students')
         )
-        || isParentOf(teacherId, studentId);
+        || isParentOf(teacherId, studentId)
+        || isFollowerOf(teacherId, studentId);
 
       allow create: if hasPermission(teacherId, 'createStudent')
         && request.resource.data.keys().hasAll([
@@ -773,7 +839,8 @@ service cloud.firestore {
             planAllowsFeature(teacherId, 'attendance')
             || planAllowsFeature(teacherId, 'exams')
           )
-          || isParentOf(teacherId, studentId);
+          || isParentOf(teacherId, studentId)
+          || isFollowerOf(teacherId, studentId);
 
         allow create: if (
             request.resource.data.type == 'attendance'
