@@ -7,6 +7,12 @@ class StudentModel {
   /// طالب واحد ممكن يكون في أكتر من مجموعة (مواد مختلفة أو نفس المادة).
   List<String> groupIds;
 
+  /// اسم كل مجموعة متخزن كوبي على مستند الطالب (معرّف المجموعة → اسمها).
+  /// المتابع مش مسموح له يقرا مستندات المجموعات، فده المصدر الوحيد اللي
+  /// شاشة متابعة الطالب بتعرض منه اسم المجموعة. بيتحدّث مع أي تعديل في
+  /// مجموعات الطالب، ومع أي تعديل في اسم المجموعة نفسها.
+  Map<String, String> groupNames;
+
   String? name;
   String? parentName;
   String? parentRelation;
@@ -19,6 +25,7 @@ class StudentModel {
   StudentModel({
     this.id,
     this.groupIds = const [],
+    this.groupNames = const {},
     this.name,
     this.parentName,
     this.parentRelation,
@@ -34,6 +41,7 @@ class StudentModel {
       'id': id,
       'name': name,
       'groupIds': groupIds,
+      'groupNames': groupNames,
       'parentName': parentName,
       'parentRelation': parentRelation,
       'phone': phone,
@@ -50,6 +58,10 @@ class StudentModel {
     return StudentModel(
       id: doc.id,
       groupIds: List<String>.from(json["groupIds"] ?? const []),
+      groupNames: (json["groupNames"] as Map?)?.map<String, String>(
+            (key, value) => MapEntry(key.toString(), value.toString()),
+          ) ??
+          const <String, String>{},
       name: json["name"],
       parentName: json["parentName"],
       parentRelation: json["parentRelation"],
@@ -61,10 +73,14 @@ class StudentModel {
     );
   }
 
-  StudentModel copyWith({List<String>? groupIds}) {
+  StudentModel copyWith({
+    List<String>? groupIds,
+    Map<String, String>? groupNames,
+  }) {
     return StudentModel(
       id: id,
       groupIds: groupIds ?? this.groupIds,
+      groupNames: groupNames ?? this.groupNames,
       name: name,
       parentName: parentName,
       parentRelation: parentRelation,

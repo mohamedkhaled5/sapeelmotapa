@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../model/student_group_names.dart';
+
 /// ربط حساب مدرس بأبناءه عند مدرسين تانيين.
 /// مفيش هنا أي حاجة من ميزة ولي الأمر: الصلاحية اسمها childFollowEnabled
 /// وباقة المدرس بتتحكم فيها بمفتاح childFollow.
@@ -140,23 +142,11 @@ class ChildFollowService {
     return snapshot.docs.map((doc) => doc.data()).toList(growable: false);
   }
 
+  /// اسم المجموعة بييجي من مستند الطالب نفسه: المتابع مش مسموح له
+  /// يقرا مستندات المجموعات، فمفيش قراءة واحدة على groups هنا.
   Future<List<String>> loadGroupNames(ChildFollowLink link) async {
     final student = await loadStudent(link);
-    final groupIds = (student?['groupIds'] as List?)?.whereType<String>() ??
-        const <String>[];
-    if (groupIds.isEmpty) return const <String>[];
-    final names = <String>[];
-    for (final groupId in groupIds) {
-      final snapshot = await _firestore
-          .collection('users')
-          .doc(link.teacherId)
-          .collection('groups')
-          .doc(groupId)
-          .get();
-      final name = snapshot.data()?['name'] as String?;
-      if (name != null && name.isNotEmpty) names.add(name);
-    }
-    return names;
+    return followerGroupLabels(student);
   }
 }
 

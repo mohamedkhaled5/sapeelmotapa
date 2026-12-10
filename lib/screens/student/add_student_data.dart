@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:seba/features/auth/firestore_path.dart';
 import 'package:seba/model/group_model.dart';
+import 'package:seba/model/student_group_names.dart';
 import 'package:seba/model/student_model.dart';
+import 'package:seba/core/group_names_lookup.dart';
 import 'package:seba/screens/student/select_group_tree_widget.dart';
 
 // ================== نظام الألوان الحديث والموحد ==================
@@ -43,10 +45,17 @@ class _AddStudentDataState extends State<AddStudentData> {
 
   Future<void> saveStudent() async {
     final doc = FirestorePaths.students.doc();
+    // اسم المجموعة بيتخزن كوبي على مستند الطالب عشان شاشة متابعة
+    // الطالب تعرضه من غير ما تقرا مستند المجموعة نفسه.
+    final namesById = await fetchGroupNamesByIds(selectedGroupIds);
 
     final student = StudentModel(
       id: doc.id,
       groupIds: selectedGroupIds,
+      groupNames: groupNamesFor(
+        groupIds: selectedGroupIds,
+        namesById: namesById,
+      ),
       name: studentNameController.text.trim(),
       parentName: studentParentNameController.text.trim(),
       parentRelation: parentRelationController.text.trim(),

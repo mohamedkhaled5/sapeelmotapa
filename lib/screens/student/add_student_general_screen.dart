@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:seba/features/auth/firestore_path.dart';
 import 'package:seba/model/group_model.dart';
+import 'package:seba/model/student_group_names.dart';
 import 'package:seba/model/student_model.dart';
 import 'package:seba/screens/student/select_group_tree_widget.dart';
 
@@ -39,10 +40,19 @@ class _AddStudentGeneralScreenState extends State<AddStudentGeneralScreen> {
 
   Future<void> saveStudent() async {
     final doc = FirestorePaths.students.doc();
+    final groupIds = selectedGroups.map((g) => g.id!).toList();
 
     final student = StudentModel(
       id: doc.id,
-      groupIds: selectedGroups.map((g) => g.id!).toList(),
+      groupIds: groupIds,
+      groupNames: groupNamesFor(
+        groupIds: groupIds,
+        namesById: {
+          for (final group in selectedGroups)
+            if (group.id != null && (group.name ?? '').trim().isNotEmpty)
+              group.id!: group.name!.trim(),
+        },
+      ),
       name: studentNameController.text.trim(),
       parentName: studentParentNameController.text.trim(),
       parentRelation: parentRelationController.text.trim(),

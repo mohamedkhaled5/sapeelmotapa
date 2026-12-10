@@ -695,15 +695,9 @@ service cloud.firestore {
           && exists(
             /databases/$(database)/documents/users/$(request.auth.uid)/linkedTeachers/$(teacherId)
           )
-        )
-        || (
-          childFollowAllowed()
-          // مسار متابعة الأبناء: كود الطالب هو الإذن، مش إعداد
-          // parentTracking عند المدرس.
-          && exists(
-            /databases/$(database)/documents/users/$(request.auth.uid)/linkedTeachers/$(teacherId)
-          )
         );
+      // المتابع ممنوع يقرا أي مستند مجموعة: اسم المجموعة اللي بيظهر في
+      // شاشة متابعة الطالب متخزن كوبي على مستند الطالب (groupNames).
       allow create: if hasPermission(teacherId, 'createGroup')
         && request.resource.data.keys().hasAll([
           'name',
@@ -784,6 +778,7 @@ service cloud.firestore {
           'phone',
           'studentCode',
           'teacherName',
+          'groupNames',
           'conectWithPhone',
           'conectWithWhatsApp'
         ])
@@ -800,6 +795,10 @@ service cloud.firestore {
         && (
           !('teacherName' in request.resource.data)
           || request.resource.data.teacherName is string
+        )
+        && (
+          !('groupNames' in request.resource.data)
+          || request.resource.data.groupNames is map
         )
         && request.resource.data.conectWithPhone is bool
         && request.resource.data.conectWithWhatsApp is bool;

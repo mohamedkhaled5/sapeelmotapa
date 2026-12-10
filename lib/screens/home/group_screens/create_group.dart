@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:seba/core/firestore_batch_writer.dart';
 import 'package:seba/core/time_utils.dart';
 import 'package:seba/features/auth/firestore_path.dart';
 import 'package:seba/model/group_model.dart';
@@ -119,18 +120,45 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   Future<void> updateGroup(String groupId) async {
     if (!_validate()) return;
 
+    final name = groupNameController.text.trim();
     await FirestorePaths.groups.doc(groupId).update({
-      "name": groupNameController.text.trim(),
+      "name": name,
       "subject": selectedSubject,
       "grade": selectedGrade,
       "daysName": selectedDaysName,
       "startTime": startTime!.format(context),
       "endTime": endTime!.format(context),
     });
+    final synced = await _syncNameToStudents(groupId, name);
 
     if (!mounted) return;
-    _showSnack("تم تعديل المجموعة بنجاح");
+    _showSnack(
+      synced
+          ? "تم تعديل المجموعة بنجاح"
+          : "اتعدل اسم المجموعة، بس مش اتحدّث عند كل طلابها",
+    );
     Navigator.pop(context);
+  }
+
+  /// ولي الأمر اللي بيتابع طالب مش مسموح له يقرا مستند المجموعة، فاسم
+  /// المجموعة متخزن كوبي على مستند كل طالب. أي تعديل في الاسم لازم
+  /// يحدّث الكوبي عند طلاب المجموعة، وإلا الاسم اللي ولي الأمر شايفه
+  /// يفضل قديم.
+  Future<bool> _syncNameToStudents(String groupId, String name) async {
+    try {
+      final snapshot = await FirestorePaths.students
+          .where('groupIds', arrayContains: groupId)
+          .get();
+      if (snapshot.docs.isEmpty) return true;
+      final writer = FirestoreBatchWriter();
+      for (final doc in snapshot.docs) {
+        await writer.update(doc.reference, {'groupNames.$groupId': name});
+      }
+      await writer.commit();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// بيرجّع null لو الوقت المخزّن مش مفهوم، بدل ما يرمي استثناء ويقفل
