@@ -14,6 +14,7 @@ import 'package:seba/screens/report/student_report_pdf_builder.dart';
 import 'package:seba/screens/report/student_report_screen.dart';
 import 'package:seba/screens/attendance/qr_scan_screen.dart';
 import 'package:seba/screens/student/qr/student_qr_card_screen.dart';
+import 'package:seba/screens/student/student_profile/activity_selection.dart';
 import 'package:seba/screens/student/student_profile/add_exam.dart/add_exam_screen.dart';
 import 'package:seba/screens/student/student_profile/add_exam.dart/edit_exam_screen.dart';
 import 'package:seba/screens/student/student_profile/attendance_operation/add_attendance_state.dart';
@@ -60,6 +61,16 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
   // متغيرات التحديد المتعدد لسجلات الحضور والغياب
   bool _isSelectionMode = false;
   final Set<String> _selectedAttendanceIds = {};
+
+  // السجلات بقت بتتحمّل على دفعات: 40 سجل في المرة، و"تحميل المزيد"
+  // بيوسّع الحد لمجموعة معيّنة. قبل كده كانت الشاشة بتنزّل كل سجلات
+  // الطالب في كل مجموعة مرة واحدة.
+  static const _activityPageSize = 40;
+  final Map<String, int> _activityLimits = {};
+
+  // آخر سجلات حضور محمّلة لكل مجموعة. "تحديد الكل" بيشتغل على
+  // السجلات المعروضة بس، مش على كل اللي في Firestore.
+  final Map<String, List<String>> _loadedAttendanceIds = {};
 
   void _toggleAttendanceSelection(String activityId) {
     setState(() {
@@ -489,10 +500,12 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
   }
 
   Widget _buildActivitiesListForGroup(String groupId) {
+    final limit = _activityLimits[groupId] ?? _activityPageSize;
+
     // 🟢 تجنب طلب Composite Index بترك الفرز للذاكرة المحلية
     final activitiesStream = FirestorePaths.studentActivities(
       widget.student.id!,
-    ).where('groupId', isEqualTo: groupId).snapshots();
+    ).where('groupId', isEqualTo: groupId).limit(limit).snapshots();
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: activitiesStream,
@@ -515,6 +528,13 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
         }
 
         final docs = snapshot.data?.docs ?? [];
+        final hasMore = docs.length >= limit;
+
+        // كاش للسجلات المعروضة، عشان "تحديد الكل" مايلمسش غيرها.
+        _loadedAttendanceIds[groupId] = docs
+            .where((doc) => doc.data()['type'] == ActivityType.attendance.name)
+            .map((doc) => doc.id)
+            .toList(growable: false);
 
         if (docs.isEmpty) {
           return Center(
@@ -558,14 +578,88 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
           return dateB.compareTo(dateA); // أحدث تاريخ في الأعلى
         });
 
+        // في وضع التحديد بنحط سطر فوق بيوضّح إن التحديد بيخص
+        // السجلات المعروضة بس.
+        final hintCount = _isSelectionMode ? 1 : 0;
+
         return ListView.builder(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
-          itemCount: activities.length,
+          itemCount: activities.length + hintCount + (hasMore ? 1 : 0),
           itemBuilder: (context, index) {
-            return _buildActivityCard(activities[index]);
+            if (_isSelectionMode && index == 0) {
+              return _buildSelectionScopeHint(
+                loadedCount: activities.length,
+                hasMore: hasMore,
+              );
+            }
+            final cardIndex = index - hintCount;
+            if (cardIndex >= activities.length) {
+              return _buildLoadMoreActivities(groupId);
+            }
+            return _buildActivityCard(activities[cardIndex]);
           },
         );
       },
+    );
+  }
+
+  // سطر بيوضّح إن "تحديد الكل" بيشتغل على السجلات المعروضة بس.
+  Widget _buildSelectionScopeHint({
+    required int loadedCount,
+    required bool hasMore,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: _kPrimaryLight,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _kCardBorder),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.info_outline_rounded, size: 18, color: _kPrimary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              hasMore
+                  ? 'التحديد يشمل $loadedCount سجل معروض فقط. اضغط "تحميل المزيد من السجلات" لتحديد سجلات أقدم.'
+                  : 'كل سجلات المجموعة معروضة ($loadedCount سجل)، فالتحديد يشملها كلها.',
+              style: const TextStyle(
+                fontFamily: 'cairo',
+                fontSize: 12,
+                color: _kNavyLight,
+                height: 1.5,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // زر تحميل دفعة سجلات أقدم، بنفس فكرة زرار الطلاب والإشعارات.
+  Widget _buildLoadMoreActivities(String groupId) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      child: Center(
+        child: TextButton.icon(
+          onPressed: () => setState(() {
+            _activityLimits[groupId] =
+                (_activityLimits[groupId] ?? _activityPageSize) +
+                _activityPageSize;
+          }),
+          icon: const Icon(Icons.expand_more_rounded, color: _kPrimary),
+          label: const Text(
+            'تحميل المزيد من السجلات',
+            style: TextStyle(
+              fontFamily: 'cairo',
+              color: _kPrimary,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1006,29 +1100,50 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
             actions: [
               IconButton(
                 icon: const Icon(Icons.select_all_rounded, color: Colors.white),
-                tooltip: "تحديد كل سجلات الحضور",
-                onPressed: () async {
+                tooltip: "تحديد سجلات الحضور المعروضة",
+                onPressed: () {
                   final currentGid = _currentGroupId;
                   if (currentGid == null) return;
 
-                  final snap =
-                      await FirestorePaths.studentActivities(widget.student.id!)
-                          .where('groupId', isEqualTo: currentGid)
-                          .where(
-                            'type',
-                            isEqualTo: ActivityType.attendance.name,
-                          )
-                          .get();
+                  final loadedIds =
+                      _loadedAttendanceIds[currentGid] ?? const <String>[];
+                  final messenger = ScaffoldMessenger.of(context);
 
-                  final attendanceIds = snap.docs.map((d) => d.id).toList();
+                  if (loadedIds.isEmpty) {
+                    messenger.showSnackBar(
+                      const SnackBar(
+                        content: Text('لا توجد سجلات حضور معروضة لتحديدها'),
+                      ),
+                    );
+                    return;
+                  }
+
+                  // بنحدد المعروض بس، ومش بنلمس أي سجل مش على الشاشة.
+                  final toSelect = idsToSelectFromLoaded(
+                    loadedIds: loadedIds,
+                    selectedIds: _selectedAttendanceIds,
+                  );
 
                   setState(() {
-                    if (_selectedAttendanceIds.length == attendanceIds.length) {
-                      _selectedAttendanceIds.clear();
+                    if (toSelect.isEmpty) {
+                      _selectedAttendanceIds.removeAll(loadedIds);
+                      if (_selectedAttendanceIds.isEmpty) {
+                        _isSelectionMode = false;
+                      }
                     } else {
-                      _selectedAttendanceIds.addAll(attendanceIds);
+                      _selectedAttendanceIds.addAll(toSelect);
                     }
                   });
+
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        toSelect.isEmpty
+                            ? 'تم إلغاء تحديد السجلات المعروضة'
+                            : 'تم تحديد ${loadedIds.length} سجل من السجلات المعروضة فقط',
+                      ),
+                    ),
+                  );
                 },
               ),
               IconButton(
