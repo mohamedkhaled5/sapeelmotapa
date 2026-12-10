@@ -17,6 +17,7 @@ import 'package:seba/screens/attendance/qr_scan_screen.dart';
 import 'package:seba/screens/student/add_student_data.dart';
 import 'package:seba/screens/student/edit_student/edit_student_screen.dart';
 import 'package:seba/screens/student/qr/group_qr_pdf_builder.dart';
+import 'package:seba/screens/home/group_screens/student_display_screen/today_attendance.dart';
 import 'package:seba/screens/student/student_profile/student_profile_screen.dart';
 
 // ================== نظام الألوان الحديث والموحد ==================
@@ -58,16 +59,6 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
     studentsStream = FirestorePaths.students
         .where("groupIds", arrayContains: widget.groupId)
         .snapshots();
-  }
-
-  bool _isSameDay(String? dateStr) {
-    if (dateStr == null) return false;
-    final parsed = DateTime.tryParse(dateStr)?.toLocal();
-    if (parsed == null) return false;
-    final now = DateTime.now();
-    return parsed.year == now.year &&
-        parsed.month == now.month &&
-        parsed.day == now.day;
   }
 
   void _toggleSelection(String studentId) {
@@ -842,19 +833,19 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
         final studentId = student.id;
         if (studentId == null) return null;
 
+        // نفس الحد: سجلات النهاردة بس بدل كل سجلات الحضور في المجموعة.
         final snap = await FirestorePaths.studentActivities(studentId)
-            .where('groupId', isEqualTo: widget.groupId)
-            .where('type', isEqualTo: ActivityType.attendance.name)
+            .where(
+              'date',
+              isGreaterThanOrEqualTo: activityDateLowerBound(DateTime.now()),
+            )
             .get();
 
-        bool? isPresent;
-        for (final doc in snap.docs) {
-          final data = doc.data();
-          if (_isSameDay(data['date']?.toString())) {
-            isPresent = data['attendancePresent'] == true;
-            break;
-          }
-        }
+        final isPresent = todayAttendanceRecord(
+          docs: snap.docs.map((doc) => doc.data()),
+          groupId: widget.groupId,
+          today: DateTime.now(),
+        );
         return isPresent == null ? null : MapEntry(student, isPresent);
       }),
     );
@@ -1320,20 +1311,27 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
 
   Widget _buildTodayAttendanceAction(StudentModel student) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: FirestorePaths.studentActivities(
-        student.id!,
-      ).where('groupId', isEqualTo: widget.groupId).snapshots(),
+      // سجلات النهاردة بس. قبل كده كان كل أنشطة الطالب في المجموعة
+      // بتتنزّل عشان نعرف حالة النهاردة. الحد الأدنى بيغطي التاريخ
+      // الكامل واللي مكتوب بتاريخ لوحده، والفلترة في الذاكرة.
+      stream: FirestorePaths.studentActivities(student.id!)
+          .where(
+            'date',
+            isGreaterThanOrEqualTo: activityDateLowerBound(DateTime.now()),
+          )
+          .snapshots(),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
           return const SizedBox(width: 40, height: 40);
         }
 
-        final todayDocs = snapshot.data!.docs.where((doc) {
-          final data = doc.data();
-          return _isSameDay(data['date']?.toString());
-        }).toList();
+        final isPresent = todayAttendanceState(
+          docs: snapshot.data!.docs.map((doc) => doc.data()),
+          groupId: widget.groupId,
+          today: DateTime.now(),
+        );
 
-        if (todayDocs.isEmpty) {
+        if (isPresent == null) {
           return Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1354,21 +1352,6 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
               ),
             ],
           );
-        }
-
-        Map<String, dynamic>? attendanceData;
-
-        for (var doc in todayDocs) {
-          if (doc.data()['type'] == ActivityType.attendance.name) {
-            attendanceData = doc.data();
-            break;
-          }
-        }
-
-        bool isPresent = true;
-
-        if (attendanceData != null) {
-          isPresent = attendanceData['attendancePresent'] ?? false;
         }
 
         if (isPresent) {

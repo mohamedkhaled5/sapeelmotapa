@@ -6,7 +6,10 @@ import 'package:seba/features/subscription/domain/models/subscription_user.dart'
 abstract interface class SubscriptionRepository {
   Future<SubscriptionAccount?> getCurrentAccount();
 
-  Stream<List<SubscriptionUser>> watchUsers();
+  /// المستخدمين لشاشة الإدارة، [limit] مستخدم في الصفحة. الشاشة بتوسّع
+  /// الحد لما المستخدم يدوس "تحميل المزيد"، بدل ما تنزّل كل حسابات
+  /// التطبيق مرة واحدة.
+  Stream<List<SubscriptionUser>> watchUsers({required int limit});
 
   Future<SubscriptionUser?> getUser(String uid);
 

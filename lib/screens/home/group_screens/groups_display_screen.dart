@@ -8,7 +8,9 @@ import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/auth/firestore_path.dart';
 import 'package:seba/features/subscription/presentation/screens/admin/admin_create_code_screen.dart';
 import 'package:seba/model/group_model.dart';
+import 'package:seba/core/loaded_selection.dart';
 import 'package:seba/screens/home/group_screens/create_group.dart';
+import 'package:seba/screens/home/group_screens/groups_total.dart';
 import 'package:seba/screens/home/group_screens/student_display_screen/general_student_display_screen.dart';
 import 'package:seba/screens/home/group_screens/student_display_screen/student_display_screen.dart';
 import 'package:seba/screens/notifications/notifications_screen.dart';
@@ -40,8 +42,56 @@ class _GroupsDisplayScreenState extends State<GroupsDisplayScreen> {
   bool _isSelectionMode = false;
   final Set<String> _selectedGroupIds = {};
 
-  Stream<QuerySnapshot<Map<String, dynamic>>> get groupsStream =>
-      FirestorePaths.groups.orderBy("createdAt", descending: true).snapshots();
+  // المجموعات بقت بتتحمّل على دفعات: 40 في المرة، و"تحميل المزيد"
+  // بيوسّع الحد. الهيدر بيفضل يعرض الإجمالي الحقيقي عن طريق عدّاد
+  // Firestore لما الصفحة تبقى مليانة (قراءة عدّ واحدة).
+  static const _groupsPageSize = 40;
+  int _groupsLimit = _groupsPageSize;
+
+  // آخر مجموعات محمّلة. "تحديد الكل" بيشتغل على المعروض بس، عشان
+  // الحذف الجماعي مايمسحش مجموعة المستخدم مش شايفها.
+  List<String> _loadedGroupIds = const [];
+
+  Stream<(QuerySnapshot<Map<String, dynamic>>, int)> get groupsStream async* {
+    final limited = FirestorePaths.groups
+        .orderBy("createdAt", descending: true)
+        .limit(_groupsLimit)
+        .snapshots();
+    await for (final snap in limited) {
+      yield (snap, await _groupsTotalFor(snap.docs.length));
+    }
+  }
+
+  // آخر إجمالي اتقرا من العدّاد وعدد الصفحة اللي اتقرا عندها، عشان
+  // إعادة بناء الشاشة ماتعملش قراءة عدّاد كل مرة.
+  int? _totalCache;
+  int? _totalCacheFor;
+
+  Future<int> _groupsTotalFor(int loaded) async {
+    if (loaded < _groupsLimit) {
+      return groupsTotalForHeader(loaded: loaded, pageSize: _groupsLimit);
+    }
+    if (_totalCache != null && _totalCacheFor == loaded) {
+      return groupsTotalForHeader(
+        loaded: loaded,
+        pageSize: _groupsLimit,
+        aggregateCount: _totalCache,
+      );
+    }
+    try {
+      final aggregate = await FirestorePaths.groups.count().get();
+      _totalCache = aggregate.count;
+      _totalCacheFor = loaded;
+      return groupsTotalForHeader(
+        loaded: loaded,
+        pageSize: _groupsLimit,
+        aggregateCount: aggregate.count,
+      );
+    } catch (_) {
+      // لو العدّاد فشل، منعرضش رقم غلط.
+      return groupsTotalForHeader(loaded: loaded, pageSize: _groupsLimit);
+    }
+  }
 
   void _toggleSelection(String id) {
     setState(() {
@@ -421,6 +471,27 @@ class _GroupsDisplayScreenState extends State<GroupsDisplayScreen> {
     );
   }
 
+  // زر تحميل دفعة مجموعات زيادة.
+  Widget _buildLoadMoreGroups() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      child: Center(
+        child: TextButton.icon(
+          onPressed: () => setState(() => _groupsLimit += _groupsPageSize),
+          icon: const Icon(Icons.expand_more_rounded, color: _kPrimary),
+          label: const Text(
+            'تحميل المزيد من المجموعات',
+            style: TextStyle(
+              fontFamily: 'cairo',
+              color: _kPrimary,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   // بناء بطاقة المجموعة مع خفة الحركة وأنيميشن التحديد
   Widget _buildAnimatedGroupCard(GroupModel group, int index) {
     final isSelected = _selectedGroupIds.contains(group.id);
@@ -692,18 +763,46 @@ class _GroupsDisplayScreenState extends State<GroupsDisplayScreen> {
                         Icons.select_all_rounded,
                         color: Colors.white,
                       ),
-                      tooltip: "تحديد الكل",
-                      onPressed: () async {
-                        final snapshot = await FirestorePaths.groups.get();
-                        final allIds = snapshot.docs.map((d) => d.id).toList();
+                      tooltip: "تحديد المجموعات المعروضة",
+                      onPressed: () {
+                        final loaded = _loadedGroupIds;
+                        final messenger = ScaffoldMessenger.of(context);
+                        if (loaded.isEmpty) {
+                          messenger.showSnackBar(
+                            const SnackBar(
+                              content: Text('لا توجد مجموعات معروضة لتحديدها'),
+                            ),
+                          );
+                          return;
+                        }
+
+                        // المعروض بس: الحذف الجماعي مايمسحش مجموعة
+                        // المستخدم مش شايفها.
+                        final toSelect = idsToSelectFromLoaded(
+                          loadedIds: loaded,
+                          selectedIds: _selectedGroupIds,
+                        );
 
                         setState(() {
-                          if (_selectedGroupIds.length == allIds.length) {
-                            _selectedGroupIds.clear();
+                          if (toSelect.isEmpty) {
+                            _selectedGroupIds.removeAll(loaded);
+                            if (_selectedGroupIds.isEmpty) {
+                              _isSelectionMode = false;
+                            }
                           } else {
-                            _selectedGroupIds.addAll(allIds);
+                            _selectedGroupIds.addAll(toSelect);
                           }
                         });
+
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              toSelect.isEmpty
+                                  ? 'تم إلغاء تحديد المجموعات المعروضة'
+                                  : 'تم تحديد ${loaded.length} مجموعة من المعروضة فقط',
+                            ),
+                          ),
+                        );
                       },
                     ),
                     IconButton(
@@ -839,7 +938,7 @@ class _GroupsDisplayScreenState extends State<GroupsDisplayScreen> {
         ),
       ),
 
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      body: StreamBuilder<(QuerySnapshot<Map<String, dynamic>>, int)>(
         stream: groupsStream,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
@@ -860,7 +959,7 @@ class _GroupsDisplayScreenState extends State<GroupsDisplayScreen> {
             );
           }
 
-          if (!snapshot.hasData || snapshot.data!.docs.isEmpty) {
+          if (!snapshot.hasData || snapshot.data!.$1.docs.isEmpty) {
             return Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -894,17 +993,24 @@ class _GroupsDisplayScreenState extends State<GroupsDisplayScreen> {
             );
           }
 
-          final groups = snapshot.data!.docs;
+          final (data, total) = snapshot.data!;
+          final groups = data.docs;
+          _loadedGroupIds = groups.map((doc) => doc.id).toList(growable: false);
+          final hasMore = groups.length >= _groupsLimit;
 
           return ListView.builder(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
-            itemCount:
-                groups.length + 1, // +1 من أجل بطاقة الإحصائيات في البداية
+            // +1 للهيدر، و+1 لزرار تحميل المزيد لو فيه صفحات تانية
+            itemCount: groups.length + 1 + (hasMore ? 1 : 0),
             physics: const BouncingScrollPhysics(),
             itemBuilder: (context, index) {
               // إذا كان العنصر الأول، اظهر حاوي إجمالي المجموعات
               if (index == 0) {
-                return _buildGroupsCountHeader(groups.length);
+                return _buildGroupsCountHeader(total);
+              }
+
+              if (index == groups.length + 1) {
+                return _buildLoadMoreGroups();
               }
 
               // باقي العناصر لبطاقات المجموعات

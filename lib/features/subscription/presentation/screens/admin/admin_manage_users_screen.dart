@@ -27,6 +27,12 @@ class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
   String? _message;
   bool _isError = false;
 
+  // المستخدمين بيتحمّلوا على دفعات: 40 في المرة، و"تحميل المزيد" بيوسّع
+  // الحد. قبل كده كانت الشاشة بتنزّل كل حسابات التطبيق وتفضل سامعة عليهم
+  // كلهم.
+  static const _usersPageSize = 40;
+  int _usersLimit = _usersPageSize;
+
   // متغيرات التعديل
   String? _selectedUserId;
   final TextEditingController _emailController = TextEditingController();
@@ -343,7 +349,7 @@ class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
 
           Expanded(
             child: StreamBuilder<List<SubscriptionUser>>(
-              stream: _subscriptionService.watchUsers(),
+              stream: _subscriptionService.watchUsers(limit: _usersLimit),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
@@ -359,10 +365,36 @@ class _AdminManageUsersScreenState extends State<AdminManageUsersScreen> {
                   return const Center(child: Text('لا يوجد مستخدمين'));
                 }
 
+                final hasMore = users.length >= _usersLimit;
+
                 return ListView.builder(
                   padding: const EdgeInsets.all(16),
-                  itemCount: users.length,
+                  itemCount: users.length + (hasMore ? 1 : 0),
                   itemBuilder: (context, index) {
+                    if (index >= users.length) {
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 4, bottom: 12),
+                        child: Center(
+                          child: TextButton.icon(
+                            onPressed: () => setState(
+                              () => _usersLimit += _usersPageSize,
+                            ),
+                            icon: const Icon(
+                              Icons.expand_more_rounded,
+                              color: _kPrimary,
+                            ),
+                            label: const Text(
+                              'تحميل المزيد من المستخدمين',
+                              style: TextStyle(
+                                fontFamily: 'cairo',
+                                color: _kPrimary,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }
                     final user = users[index];
                     final userId = user.id;
                     final name = user.name;

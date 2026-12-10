@@ -231,9 +231,10 @@ class SubscriptionRepository implements domain.SubscriptionRepository {
   }
 
   @override
-  Stream<List<SubscriptionUser>> watchUsers() {
+  Stream<List<SubscriptionUser>> watchUsers({required int limit}) {
     return _firestore
         .collection('users')
+        .limit(limit)
         .snapshots()
         .map((snapshot) => snapshot.docs.map(_mapUser).toList());
   }

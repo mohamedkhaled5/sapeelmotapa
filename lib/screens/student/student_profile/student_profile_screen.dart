@@ -14,7 +14,7 @@ import 'package:seba/screens/report/student_report_pdf_builder.dart';
 import 'package:seba/screens/report/student_report_screen.dart';
 import 'package:seba/screens/attendance/qr_scan_screen.dart';
 import 'package:seba/screens/student/qr/student_qr_card_screen.dart';
-import 'package:seba/screens/student/student_profile/activity_selection.dart';
+import 'package:seba/core/loaded_selection.dart';
 import 'package:seba/screens/student/student_profile/add_exam.dart/add_exam_screen.dart';
 import 'package:seba/screens/student/student_profile/add_exam.dart/edit_exam_screen.dart';
 import 'package:seba/screens/student/student_profile/attendance_operation/add_attendance_state.dart';

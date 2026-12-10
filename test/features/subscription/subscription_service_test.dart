@@ -77,7 +77,10 @@ void main() {
       repository.usersToReturn = [user];
       repository.userToReturn = user;
 
-      expect((await service.watchUsers().first).single, same(user));
+      expect(
+        (await service.watchUsers(limit: 40).first).single,
+        same(user),
+      );
       expect(await service.getUser('user-1'), same(user));
 
       await service.updateUserEmail('user-1', 'new@example.com');
@@ -183,7 +186,8 @@ class _FakeSubscriptionRepository implements SubscriptionRepository {
   Future<SubscriptionAccount?> getCurrentAccount() async => currentAccount;
 
   @override
-  Stream<List<SubscriptionUser>> watchUsers() => Stream.value(usersToReturn);
+  Stream<List<SubscriptionUser>> watchUsers({required int limit}) =>
+      Stream.value(usersToReturn);
 
   @override
   Future<SubscriptionUser?> getUser(String uid) async {

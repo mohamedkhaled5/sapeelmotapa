@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:seba/screens/student/student_profile/activity_selection.dart';
+import 'package:seba/core/loaded_selection.dart';
 
 void main() {
   group('idsToSelectFromLoaded', () {

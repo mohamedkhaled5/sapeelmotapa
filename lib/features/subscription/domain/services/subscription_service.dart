@@ -15,7 +15,8 @@ class SubscriptionService {
     return _repository.getCurrentAccount();
   }
 
-  Stream<List<SubscriptionUser>> watchUsers() => _repository.watchUsers();
+  Stream<List<SubscriptionUser>> watchUsers({required int limit}) =>
+      _repository.watchUsers(limit: limit);
 
   Future<SubscriptionUser?> getUser(String uid) => _repository.getUser(uid);
 
