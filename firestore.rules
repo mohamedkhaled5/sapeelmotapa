@@ -232,11 +232,11 @@ service cloud.firestore {
         && planAllowsFeature(request.auth.uid, 'childFollow');
     }
 
-    // المتابع بيشوف نفس اللي ولي الأمر بيشوفه من نفس الطالب، فاللي
-    // بيسمح بظهور البيانات هو إعداد parentTracking عند مدرس الطالب.
+    // المتابع بيشوف نفس اللي ولي الأمر بيشوفه من نفس الطالب.
+    // القرار: كود الطالب لوحده هو اللي بيسمح بالمتابعة، فمفيش أي
+    // اعتماد على إعداد parentTracking عند مدرس الطالب.
     function isFollowerOf(teacherId, studentId) {
       return childFollowAllowed()
-        && parentTrackingEnabled(teacherId)
         && exists(
           /databases/$(database)/documents/users/$(request.auth.uid)/children/$(teacherId + '_' + studentId)
         );
@@ -416,8 +416,16 @@ service cloud.firestore {
 
         allow create, update: if isSignedIn()
           && request.auth.uid == uid
-          && (myProfile().role == 'parent' || childFollowAllowed())
-          && parentTrackingEnabled(request.resource.data.teacherId)
+          && (
+            (
+              myProfileExists()
+              && myProfile().role == 'parent'
+              && parentTrackingEnabled(request.resource.data.teacherId)
+            )
+            // مسار متابعة الأبناء: كود الطالب لوحده كفاية، ومش محتاج
+            // parentTracking من مدرس الطالب.
+            || childFollowAllowed()
+          )
           && request.resource.data.keys().hasAll([
             'studentCode',
             'teacherId',
@@ -580,6 +588,12 @@ service cloud.firestore {
           resource.data.teacherId is string
           && parentTrackingEnabled(resource.data.teacherId)
         )
+        // مسار متابعة الأبناء: الكود نفسه هو الإذن، فلازم المتابع يقدر
+        // يقراه حتى لو مدرس الطالب قافل parentTracking.
+        || (
+          childFollowAllowed()
+          && resource.data.teacherId is string
+        )
       );
       allow list: if false;
 
@@ -684,7 +698,8 @@ service cloud.firestore {
         )
         || (
           childFollowAllowed()
-          && parentTrackingEnabled(teacherId)
+          // مسار متابعة الأبناء: كود الطالب هو الإذن، مش إعداد
+          // parentTracking عند المدرس.
           && exists(
             /databases/$(database)/documents/users/$(request.auth.uid)/linkedTeachers/$(teacherId)
           )
