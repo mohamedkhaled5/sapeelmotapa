@@ -706,7 +706,8 @@ service cloud.firestore {
           )
         );
       // المتابع ممنوع يقرا أي مستند مجموعة: اسم المجموعة اللي بيظهر في
-      // شاشة متابعة الطالب متخزن كوبي على مستند الطالب (groupNames).
+      // شاشة متابعة الطالب متخزن في نسخة المتابع (followerView) على
+      // مستند الطالب، مش في مستند المجموعة.
       allow create: if hasPermission(teacherId, 'createGroup')
         && request.resource.data.keys().hasAll([
           'name',
