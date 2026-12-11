@@ -7,10 +7,9 @@ class StudentModel {
   /// طالب واحد ممكن يكون في أكتر من مجموعة (مواد مختلفة أو نفس المادة).
   List<String> groupIds;
 
-  /// اسم كل مجموعة متخزن كوبي على مستند الطالب (معرّف المجموعة → اسمها).
-  /// المتابع مش مسموح له يقرا مستندات المجموعات، فده المصدر الوحيد اللي
-  /// شاشة متابعة الطالب بتعرض منه اسم المجموعة. بيتحدّث مع أي تعديل في
-  /// مجموعات الطالب، ومع أي تعديل في اسم المجموعة نفسها.
+  /// اسم كل مجموعة (معرّف المجموعة → اسمها). مش بيتخزن على مستند
+  /// الطالب: بيتكتب في نسخة المتابع بس (followerView)، عشان المتابع
+  /// يعرض اسم المجموعة من غير صلاحية على مستندات المجموعات.
   Map<String, String> groupNames;
 
   String? name;
@@ -41,7 +40,6 @@ class StudentModel {
       'id': id,
       'name': name,
       'groupIds': groupIds,
-      'groupNames': groupNames,
       'parentName': parentName,
       'parentRelation': parentRelation,
       'phone': phone,
@@ -58,10 +56,6 @@ class StudentModel {
     return StudentModel(
       id: doc.id,
       groupIds: List<String>.from(json["groupIds"] ?? const []),
-      groupNames: (json["groupNames"] as Map?)?.map<String, String>(
-            (key, value) => MapEntry(key.toString(), value.toString()),
-          ) ??
-          const <String, String>{},
       name: json["name"],
       parentName: json["parentName"],
       parentRelation: json["parentRelation"],
@@ -71,6 +65,17 @@ class StudentModel {
       conectWithPhone: json["conectWithPhone"],
       conectWithWhatsApp: json["conectWithWhatsApp"],
     );
+  }
+
+  /// نسخة المتابع: الحقول اللي شاشة متابعة الطالب بتعرضها بس.
+  /// مفيش هنا كود طالب ولا بيانات ولي أمر ولا تليفون.
+  Map<String, dynamic> followerView() {
+    return {
+      'name': name ?? '',
+      'groupIds': groupIds,
+      'groupNames': groupNames,
+      if (teacherName != null) 'teacherName': teacherName,
+    };
   }
 
   StudentModel copyWith({

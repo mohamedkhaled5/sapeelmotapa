@@ -220,7 +220,7 @@ class _ChildCard extends StatelessWidget {
           child: const Icon(Icons.child_care_rounded, color: _kPrimary),
         ),
         title: FutureBuilder<Map<String, dynamic>?>(
-          future: service.loadStudent(link),
+          future: service.loadFollowerView(link),
           builder: (context, snapshot) {
             final name = snapshot.data?['name'] as String?;
             return Text(
@@ -234,7 +234,7 @@ class _ChildCard extends StatelessWidget {
           },
         ),
         subtitle: FutureBuilder<Map<String, dynamic>?>(
-          future: service.loadStudent(link),
+          future: service.loadFollowerView(link),
           builder: (context, snapshot) {
             final teacherName =
                 snapshot.data?['teacherName'] as String? ?? 'مدرس';

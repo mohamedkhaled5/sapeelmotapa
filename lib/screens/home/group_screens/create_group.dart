@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:seba/core/firestore_batch_writer.dart';
+import 'package:seba/core/student_follower_view.dart';
 import 'package:seba/core/time_utils.dart';
 import 'package:seba/features/auth/firestore_path.dart';
 import 'package:seba/model/group_model.dart';
@@ -152,7 +153,16 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
       if (snapshot.docs.isEmpty) return true;
       final writer = FirestoreBatchWriter();
       for (final doc in snapshot.docs) {
-        await writer.update(doc.reference, {'groupNames.$groupId': name});
+        await writer.set(
+          StudentFollowerView.refFor(doc.reference),
+          StudentFollowerView.viewFromStudentData(
+            doc.data(),
+            extra: {
+              'groupNames': {groupId: name},
+            },
+          ),
+          merge: true,
+        );
       }
       await writer.commit();
       return true;

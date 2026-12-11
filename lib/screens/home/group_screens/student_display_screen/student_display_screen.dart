@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 import 'package:seba/core/firestore_batch_writer.dart';
+import 'package:seba/core/student_follower_view.dart';
 import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/assistant/teacher_logo_storage.dart';
 import 'package:seba/features/auth/firestore_path.dart';
@@ -293,6 +294,7 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
         for (var doc in activities.docs) {
           await writer.delete(doc.reference);
         }
+        await writer.delete(StudentFollowerView.refFor(studentRef));
         await writer.delete(studentRef);
       }
 
@@ -328,6 +330,7 @@ class _StudentDisplayScreenState extends State<StudentDisplayScreen> {
         FirebaseFirestore.instance.collection('studentCodes').doc(studentCode),
       );
     }
+    await writer.delete(StudentFollowerView.refFor(studentRef));
     await writer.delete(studentRef);
     await writer.commit();
   }

@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:seba/core/student_follower_view.dart';
 import 'package:seba/features/auth/auth_service.dart';
 import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/assistant/teacher_logo_storage.dart';
@@ -143,6 +144,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         final end = start + (remaining < 400 ? remaining : 400);
         for (final student in students.docs.sublist(start, end)) {
           batch.update(student.reference, {'teacherName': newName});
+          batch.set(
+            StudentFollowerView.refFor(student.reference),
+            StudentFollowerView.viewFromStudentData(
+              student.data(),
+              teacherName: newName,
+            ),
+            SetOptions(merge: true),
+          );
         }
         await batch.commit();
       }

@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:seba/core/student_follower_view.dart';
 
 /// Creates a stable, human-readable lookup code for one teacher's student.
 class StudentCodeService {
@@ -37,6 +38,11 @@ class StudentCodeService {
           studentSnapshot.data()?['teacherName'] as String?;
       if (teacherName != null && oldTeacherName != teacherName) {
         await studentRef.update({'teacherName': teacherName});
+        await StudentFollowerView.syncFromStudentData(
+          studentRef,
+          studentSnapshot.data() ?? const <String, dynamic>{},
+          teacherName: teacherName,
+        );
       }
       return existingCode;
     }
@@ -65,6 +71,11 @@ class StudentCodeService {
         'studentCode': candidate,
         'teacherName': ?teacherName,
       });
+      await StudentFollowerView.syncFromStudentData(
+        studentRef,
+        studentSnapshot.data() ?? const <String, dynamic>{},
+        teacherName: teacherName,
+      );
       return candidate;
     }
     throw StateError('تعذر إنشاء كود فريد للطالب بعد خمس محاولات');

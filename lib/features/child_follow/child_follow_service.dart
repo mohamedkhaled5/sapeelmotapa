@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../core/student_follower_view.dart';
 import '../../model/student_group_names.dart';
 
 /// ربط حساب مدرس بأبناءه عند مدرسين تانيين.
@@ -117,12 +118,16 @@ class ChildFollowService {
     });
   }
 
-  Future<Map<String, dynamic>?> loadStudent(ChildFollowLink link) async {
+  /// المتابع بيقرا نسخة المتابع بس (الاسم والمجموعات وأسماءها واسم
+  /// المدرس)، مش مستند الطالب اللي فيه كود الطالب وبيانات ولي الأمر.
+  Future<Map<String, dynamic>?> loadFollowerView(ChildFollowLink link) async {
     final snapshot = await _firestore
         .collection('users')
         .doc(link.teacherId)
         .collection('students')
         .doc(link.studentId)
+        .collection(StudentFollowerView.collectionId)
+        .doc(StudentFollowerView.documentId)
         .get();
     return snapshot.data();
   }
@@ -145,7 +150,7 @@ class ChildFollowService {
   /// اسم المجموعة بييجي من مستند الطالب نفسه: المتابع مش مسموح له
   /// يقرا مستندات المجموعات، فمفيش قراءة واحدة على groups هنا.
   Future<List<String>> loadGroupNames(ChildFollowLink link) async {
-    final student = await loadStudent(link);
+    final student = await loadFollowerView(link);
     return followerGroupLabels(student);
   }
 }

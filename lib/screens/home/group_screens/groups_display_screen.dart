@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:seba/core/firestore_batch_writer.dart';
+import 'package:seba/core/student_follower_view.dart';
 import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/auth/firestore_path.dart';
 import 'package:seba/features/subscription/presentation/screens/admin/admin_create_code_screen.dart';
@@ -274,10 +275,21 @@ class _GroupsDisplayScreenState extends State<GroupsDisplayScreen> {
                 firestore.collection('studentCodes').doc(studentCode),
               );
             }
+            await writer.delete(
+              StudentFollowerView.refFor(studentDoc.reference),
+            );
             await writer.delete(studentDoc.reference);
           } else {
             groupIds.remove(groupId);
             await writer.update(studentDoc.reference, {"groupIds": groupIds});
+            await writer.set(
+              StudentFollowerView.refFor(studentDoc.reference),
+              StudentFollowerView.viewFromStudentData(
+                data,
+                extra: {"groupIds": groupIds},
+              ),
+              merge: true,
+            );
             // أنشطة الطالب في المجموعة المحذوفة كانت بتفضل معلّقة على
             // مجموعة مش موجودة ومش بتظهر في أي مكان.
             final orphaned = await studentDoc.reference

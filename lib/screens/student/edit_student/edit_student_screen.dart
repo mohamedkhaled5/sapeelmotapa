@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:seba/features/auth/firestore_path.dart';
 import 'package:seba/model/group_model.dart';
+import 'package:seba/core/student_follower_view.dart';
 import 'package:seba/model/student_group_names.dart';
 import 'package:seba/model/student_model.dart';
 import 'package:seba/core/group_names_lookup.dart';
@@ -109,7 +110,11 @@ class _EditStudentScreenState extends State<EditStudentScreen> {
       conectWithWhatsApp: conectWithWhatsApp,
     );
 
-    await doc.set(student.toJson(), SetOptions(merge: true));
+    await StudentFollowerView.saveStudent(
+      studentRef: doc,
+      student: student,
+      merge: true,
+    );
   }
 
   void _openAddExtraGroupSheet() {

@@ -38,6 +38,21 @@ class FirestoreBatchWriter {
     await _countAndMaybeFlush();
   }
 
+  /// كتابة بدمج: بتعمل المستند لو مش موجود، وبتحدّث الحقول اللي في
+  /// [data] بس لو موجود.
+  Future<void> set(
+    DocumentReference<Object?> reference,
+    Map<String, dynamic> data, {
+    bool merge = false,
+  }) async {
+    (_batch ??= _firestore.batch()).set(
+      reference,
+      data,
+      SetOptions(merge: merge),
+    );
+    await _countAndMaybeFlush();
+  }
+
   Future<void> _countAndMaybeFlush() async {
     _pending++;
     if (_pending >= maxOperations) await commit();
