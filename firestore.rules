@@ -205,8 +205,13 @@ service cloud.firestore {
       );
     }
 
+    // ولي الأمر بس هو اللي بيمشي في المسار ده. الرابط نفسه مش كفاية:
+    // مسار متابعة الأبناء بينشئ نفس شكل الرابط (children/{teacherId}_{studentId})،
+    // فمن غير شرط الدور مدرس بيتابع طالب كان بيعدي من هنا ويقرا مستند
+    // الطالب كامل بكود الطالب وبيانات ولي الأمر. الدور هو اللي بيفرّق
+    // المسارين، وولي الأمر الحقيقي مستنده role == 'parent' زي ما هو.
     function isParentOf(teacherId, studentId) {
-      return isSignedIn()
+      return isParentRole()
         && parentTrackingEnabled(teacherId)
         && exists(
           /databases/$(database)/documents/users/$(request.auth.uid)/children/$(teacherId + '_' + studentId)
