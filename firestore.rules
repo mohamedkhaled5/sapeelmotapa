@@ -264,6 +264,15 @@ service cloud.firestore {
         || request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
     }
 
+    // نسخة المتابع بتتكتب من نفس الأماكن اللي بتكتب على مستند الطالب:
+    // إنشاء، تعديل، نقل بين مجموعات، أو توليد كود الطالب.
+    function canWriteStudentView(teacherId) {
+      return hasPermission(teacherId, 'createStudent')
+        || hasPermission(teacherId, 'editStudent')
+        || hasPermission(teacherId, 'transferStudent')
+        || hasPermission(teacherId, 'students');
+    }
+
     // ================================================================
     // users/{uid}
     // ================================================================
@@ -712,7 +721,8 @@ service cloud.firestore {
           )
         );
       // المتابع ممنوع يقرا أي مستند مجموعة: اسم المجموعة اللي بيظهر في
-      // شاشة متابعة الطالب متخزن كوبي على مستند الطالب (groupNames).
+      // شاشة متابعة الطالب متخزن في نسخة المتابع (followerView) على
+      // مستند الطالب، مش في مستند المجموعة.
       allow create: if hasPermission(teacherId, 'createGroup')
         && request.resource.data.keys().hasAll([
           'name',
@@ -769,8 +779,7 @@ service cloud.firestore {
           belongsToTeacher(teacherId)
           && planAllowsFeature(teacherId, 'students')
         )
-        || isParentOf(teacherId, studentId)
-        || isFollowerOf(teacherId, studentId);
+        || isParentOf(teacherId, studentId);
 
       allow create: if hasPermission(teacherId, 'createStudent')
         && request.resource.data.keys().hasAll([
@@ -793,7 +802,6 @@ service cloud.firestore {
           'phone',
           'studentCode',
           'teacherName',
-          'groupNames',
           'conectWithPhone',
           'conectWithWhatsApp'
         ])
@@ -811,10 +819,6 @@ service cloud.firestore {
           !('teacherName' in request.resource.data)
           || request.resource.data.teacherName is string
         )
-        && (
-          !('groupNames' in request.resource.data)
-          || request.resource.data.groupNames is map
-        )
         && request.resource.data.conectWithPhone is bool
         && request.resource.data.conectWithWhatsApp is bool;
 
@@ -831,6 +835,55 @@ service cloud.firestore {
         || hasPermission(teacherId, 'editStudent');
 
       allow delete: if hasPermission(teacherId, 'deleteStudent');
+
+      // نسخة المتابع: الحقول اللي شاشة متابعة الطالب بتعرضها بس.
+      // المتابع بيقرا المستند ده بدل مستند الطالب، وكود الطالب وبيانات
+      // ولي الأمر والتليفون مش موجودين فيه أصلاً، والقواعد بتمنع
+      // إضافتهم. الاسم والـ groupIds إجباريين عشان المستند ما يبقاش
+      // ناقص، والباقي اختياري.
+      match /followerView/{viewId} {
+        allow read: if belongsToTeacher(teacherId)
+          || isParentOf(teacherId, studentId)
+          || isFollowerOf(teacherId, studentId);
+
+        allow create: if belongsToTeacher(teacherId)
+          && canWriteStudentView(teacherId)
+          && request.resource.data.keys().hasAll(['name', 'groupIds'])
+          && request.resource.data.keys().hasOnly([
+            'name',
+            'groupIds',
+            'groupNames',
+            'teacherName'
+          ])
+          && request.resource.data.name is string
+          && request.resource.data.groupIds is list
+          && (
+            !('groupNames' in request.resource.data)
+            || request.resource.data.groupNames is map
+          )
+          && (
+            !('teacherName' in request.resource.data)
+            || request.resource.data.teacherName is string
+          );
+
+        allow update: if belongsToTeacher(teacherId)
+          && canWriteStudentView(teacherId)
+          && request.resource.data.keys().hasOnly([
+            'name',
+            'groupIds',
+            'groupNames',
+            'teacherName'
+          ])
+          && onlyFieldsChanged([
+            'name',
+            'groupIds',
+            'groupNames',
+            'teacherName'
+          ]);
+
+        allow delete: if belongsToTeacher(teacherId)
+          && hasPermission(teacherId, 'deleteStudent');
+      }
 
       match /activities/{activityId} {
         allow read: if belongsToTeacher(teacherId)
