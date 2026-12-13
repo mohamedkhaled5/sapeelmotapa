@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:seba/features/assistant/app_session.dart';
+import 'package:seba/features/notifications/class_reminder_notification_service.dart';
 import 'package:seba/features/auth/auth_dependencies.dart';
 import 'package:seba/features/auth/domain/entities/registered_user.dart';
 import 'package:seba/features/auth/domain/exceptions/authentication_exception.dart';
@@ -104,6 +105,13 @@ class AuthService {
   }
 
   Future<void> logout() async {
+    // نوقف ستريم تذكيرات الحصص قبل ما بيانات الاعتماد تتمسح، عشان ما
+    // يبقاش فيه مستمع مفتوح على Firestore وقت الخروج.
+    try {
+      await ClassReminderNotificationService.instance.stop();
+    } catch (_) {
+      // إيقاف التذكيرات مش شرط لنجاح الخروج.
+    }
     await _auth.signOut();
     AppSession.clear();
 
