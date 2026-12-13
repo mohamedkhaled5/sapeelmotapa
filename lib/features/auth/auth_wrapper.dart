@@ -7,6 +7,7 @@ import 'package:seba/features/assistant/assistant_status_screen.dart';
 import 'package:seba/features/auth/auth_service.dart';
 import 'package:seba/features/auth/email_verification_screen.dart';
 import 'package:seba/features/auth/login_screen.dart';
+import 'package:seba/features/auth/sign_out_gate.dart';
 import 'package:seba/features/notifications/class_reminder_notification_service.dart';
 import 'package:seba/features/notifications/push_notification_service.dart';
 import 'package:seba/features/subscription/presentation/guards/subscription_guard.dart';
@@ -26,6 +27,12 @@ class _AuthWrapperState extends State<AuthWrapper> {
 
   @override
   Widget build(BuildContext context) {
+    // البوابة بتشيل الشجرة كلها وقت تسجيل الخروج، فكل ستريم Firestore
+    // بيتقفل قبل ما بيانات الاعتماد تتمسح.
+    return SignOutGate(child: _buildAuthContent(context));
+  }
+
+  Widget _buildAuthContent(BuildContext context) {
     final authService = AuthService();
 
     return StreamBuilder<User?>(

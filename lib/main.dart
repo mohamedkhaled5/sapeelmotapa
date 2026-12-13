@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:seba/core/session_teardown.dart';
 import 'package:seba/core/sign_out_teardown.dart';
 import 'package:seba/firebase_options.dart';
 import 'package:seba/features/auth/auth_wrapper.dart';
@@ -34,14 +34,11 @@ void main() {
       runApp(const SebaApp());
     },
     (error, stackTrace) {
-      var sessionAlive = true;
-      try {
-        sessionAlive = FirebaseAuth.instance.currentUser != null;
-      } catch (_) {
-        // Firebase لسه ما اتهيأش: نعتبر الجلسة قايمة عشان الخطأ ما يتخفيش.
-      }
-      if (isSignOutTeardownError(error, sessionAlive: sessionAlive)) {
-        debugPrint('اتجاهل خطأ صلاحية بعد تسجيل الخروج: $error');
+      // الاحتياطي ده محدود بلحظة الخروج الصريحة بس: أي خطأ صلاحية في
+      // اللحظة دي هو أثر تفكيك ستريم، ومفيش حاجة تتعمل فيه. بره اللحظة
+      // دي - في جلسة شغالة أو بعد الخروج - الخطأ بيفضل ظاهر زي ما هو.
+      if (SessionTeardown.inProgress && isSignOutTeardownError(error)) {
+        debugPrint('اتجاهل خطأ صلاحية أثناء تسجيل الخروج: $error');
         return;
       }
       FlutterError.reportError(

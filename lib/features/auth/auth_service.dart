@@ -1,11 +1,15 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:seba/features/assistant/app_session.dart';
+import 'package:seba/core/session_teardown.dart';
+import 'package:seba/features/auth/logout_sequence.dart';
 import 'package:seba/features/notifications/class_reminder_notification_service.dart';
 import 'package:seba/features/auth/auth_dependencies.dart';
 import 'package:seba/features/auth/domain/entities/registered_user.dart';
 import 'package:seba/features/auth/domain/exceptions/authentication_exception.dart';
 import 'package:seba/model/user_model.dart';
 import 'dart:io';
+
+import 'package:flutter/widgets.dart';
 
 export 'package:seba/features/auth/domain/exceptions/email_verification_required_exception.dart';
 
@@ -104,22 +108,31 @@ class AuthService {
     return AuthDependencies.resetPassword(email);
   }
 
+  /// الخروج بالترتيب الصح: الشجرة اللي فيها ستريمات Firestore بتتشال
+  /// وستريم التذكيرات بيتقفل، وبعدها بس بيانات الاعتماد بتتمسح. من غير
+  /// الترتيب ده، الستريمات بتفضل مفتوحة وقت مسح الاعتماد، والسيرفر
+  /// بيرفضها بـ permission-denied.
   Future<void> logout() async {
-    // نوقف ستريم تذكيرات الحصص قبل ما بيانات الاعتماد تتمسح، عشان ما
-    // يبقاش فيه مستمع مفتوح على Firestore وقت الخروج.
-    try {
-      await ClassReminderNotificationService.instance.stop();
-    } catch (_) {
-      // إيقاف التذكيرات مش شرط لنجاح الخروج.
-    }
-    await _auth.signOut();
-    AppSession.clear();
+    await LogoutSequence(
+      unmountUi: _unmountAuthenticatedUi,
+      stopListeners: () async {
+        try {
+          await ClassReminderNotificationService.instance.stop();
+        } catch (_) {
+          // إيقاف التذكيرات مش شرط لنجاح الخروج.
+        }
+      },
+      signOut: () => _auth.signOut(),
+      clearSession: AppSession.clear,
+      signOutGoogle: () => AuthDependencies.signOutGoogle(),
+    ).run();
+  }
 
-    try {
-      await AuthDependencies.signOutGoogle();
-    } catch (_) {
-      // تجاهل: المستخدم أصلاً خرج من Firebase بنجاح، وده الأهم.
-    }
+  /// بتعرض شاشة الخروج بدل الشجرة، وبتستنى إطار واحد عشان الشجرة تتشال
+  /// فعلاً (وكل ستريم بيتقفل مع الـ dispose) قبل ما نمسح الاعتماد.
+  Future<void> _unmountAuthenticatedUi() async {
+    SessionTeardown.begin();
+    await WidgetsBinding.instance.endOfFrame;
   }
 
   Future<UserModel?> fetchUserData(String uid) async {

@@ -7,10 +7,10 @@ import 'package:firebase_core/firebase_core.dart';
 /// permission-denied، والخطأ بيوصل للـ zone من غير مستمع. ده مش خلل في
 /// التطبيق ومش بيأثر على أي بيانات، فبيتجاهل من البلاغ.
 ///
-/// طول ما الحساب لسه داخل، الدالة بترجع false، يعني نفس الخطأ بيفضل
-/// يتبعت للمعالج العادي زي ما هو وما بيتخفيش.
-bool isSignOutTeardownError(Object error, {required bool sessionAlive}) {
-  if (sessionAlive) return false;
+/// الدالة دي بتخص نوع الخطأ بس. المستدعي هو اللي بيحدد إنه في وسط خروج
+/// صريح (SessionTeardown.inProgress) قبل ما يستخدمها، فأي خطأ بره اللحظة
+/// دي - في جلسة شغالة أو بعد الخروج - بيفضل ظاهر زي ما هو.
+bool isSignOutTeardownError(Object error) {
   if (error is! FirebaseException) return false;
   return error.code == 'permission-denied' || error.code == 'unauthenticated';
 }

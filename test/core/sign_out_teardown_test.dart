@@ -1,10 +1,8 @@
-// فلتر أخطاء الصلاحية اللي بتوصل بعد تسجيل الخروج.
+// نوع الخطأ اللي بيتجاهل وقت تسجيل الخروج.
 //
-// الحالة اللي في اللوج: المستخدم بيسجّل خروج، ستريمات Firestore اللي كانت
-// مفتوحة بتتقفل بعد ما بيانات الاعتماد تتمسح، والسيرفر بيرفضها. الخطأ
-// بيوصل للـ zone من غير مستمع فيطبع كـ Unhandled Exception.
-//
-// المطلوب إنه يتجاهل في الحالة دي بس، وأي خطأ في جلسة شغالة يفضل ظاهر.
+// الدالة بتخص نوع الخطأ بس: المستدعي (main) بيستخدمها جوه لحظة الخروج
+// الصريحة فقط (SessionTeardown.inProgress)، فأي خطأ بره اللحظة دي بيفضل
+// ظاهر زي ما هو.
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,44 +15,21 @@ void main() {
     message: 'Missing or insufficient permissions.',
   );
 
-  test('خطأ صلاحية بعد الخروج بيتجاهل', () {
-    expect(
-      isSignOutTeardownError(
-        firestoreError('permission-denied'),
-        sessionAlive: false,
-      ),
-      isTrue,
-    );
+  test('permission-denied من Firestore هو أثر تفكيك', () {
+    expect(isSignOutTeardownError(firestoreError('permission-denied')), isTrue);
   });
 
-  test('خطأ unauthenticated بعد الخروج بيتجاهل', () {
-    expect(
-      isSignOutTeardownError(
-        firestoreError('unauthenticated'),
-        sessionAlive: false,
-      ),
-      isTrue,
-    );
+  test('unauthenticated هو أثر تفكيك', () {
+    expect(isSignOutTeardownError(firestoreError('unauthenticated')), isTrue);
   });
 
-  test('نفس الخطأ في جلسة شغالة ما بيتجاهلش', () {
-    expect(
-      isSignOutTeardownError(
-        firestoreError('permission-denied'),
-        sessionAlive: true,
-      ),
-      isFalse,
-    );
+  test('أي كود تاني ما بيتجاهلش', () {
+    expect(isSignOutTeardownError(firestoreError('unavailable')), isFalse);
+    expect(isSignOutTeardownError(firestoreError('not-found')), isFalse);
   });
 
-  test('خطأ تاني بعد الخروج ما بيتجاهلش', () {
-    expect(
-      isSignOutTeardownError(firestoreError('unavailable'), sessionAlive: false),
-      isFalse,
-    );
-    expect(
-      isSignOutTeardownError(StateError('boom'), sessionAlive: false),
-      isFalse,
-    );
+  test('أي خطأ مش من Firebase ما بيتجاهلش', () {
+    expect(isSignOutTeardownError(StateError('boom')), isFalse);
+    expect(isSignOutTeardownError('نص'), isFalse);
   });
 }
