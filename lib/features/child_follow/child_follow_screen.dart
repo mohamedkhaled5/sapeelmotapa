@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:seba/features/assistant/app_session.dart';
+import 'package:seba/features/child_follow/add_child_by_code_dialog.dart';
 import 'package:seba/features/child_follow/child_follow_service.dart';
 
 const _kPrimary = Color(0xFF0EA5E9);
@@ -46,37 +47,12 @@ class _ChildFollowScreenState extends State<ChildFollowScreen> {
     );
 
   Future<void> _addByCode() async {
-    final controller = TextEditingController();
+    // النافذة بتملك الـ controller بتاعها وتقفله لما تتشال من الشجرة،
+    // مش هنا: هنا بنرجع قبل ما حركة الخروج تخلص.
     final code = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text(
-          'إضافة ابن بكود الطالب',
-          style: TextStyle(fontFamily: 'cairo', fontWeight: FontWeight.bold),
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(
-            hintText: 'كود الطالب',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('إلغاء', style: TextStyle(fontFamily: 'cairo')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('إضافة', style: TextStyle(fontFamily: 'cairo')),
-          ),
-        ],
-      ),
+      builder: (context) => const AddChildByCodeDialog(),
     );
-    controller.dispose();
     if (code == null || !mounted) return;
     try {
       await _service.linkWithCode(code);
