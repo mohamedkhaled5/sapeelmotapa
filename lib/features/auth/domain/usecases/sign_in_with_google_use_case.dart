@@ -1,3 +1,4 @@
+import 'package:seba/features/auth/domain/entities/google_sign_in_outcome.dart';
 import 'package:seba/features/auth/domain/repositories/authentication_repository.dart';
 
 class SignInWithGoogleUseCase {
@@ -5,6 +6,5 @@ class SignInWithGoogleUseCase {
 
   final AuthenticationRepository _repository;
 
-  Future<void> call({required String role}) =>
-      _repository.signInWithGoogle(role: role);
+  Future<GoogleSignInOutcome> call() => _repository.signInWithGoogle();
 }

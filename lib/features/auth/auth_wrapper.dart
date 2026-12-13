@@ -4,7 +4,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/assistant/assistant_status_screen.dart';
+import 'package:seba/features/auth/auth_destination.dart';
 import 'package:seba/features/auth/auth_service.dart';
+import 'package:seba/features/auth/role_setup_screen.dart';
 import 'package:seba/features/auth/email_verification_screen.dart';
 import 'package:seba/features/auth/login_screen.dart';
 import 'package:seba/features/notifications/class_reminder_notification_service.dart';
@@ -59,7 +61,13 @@ class _AuthWrapperState extends State<AuthWrapper> {
           );
         }
 
-        return _UserDocWatcher(userId: user.uid, authService: authService);
+        return _UserDocWatcher(
+          userId: user.uid,
+          authService: authService,
+          isGoogleUser: user.providerData.any(
+            (provider) => provider.providerId == 'google.com',
+          ),
+        );
       },
     );
   }
@@ -78,7 +86,11 @@ class _UnverifiedAccountRouter extends StatelessWidget {
     stream: authService.watchUserData(userId),
     builder: (context, snapshot) {
       if (snapshot.hasData && snapshot.data?.role == 'parent') {
-        return _UserDocWatcher(userId: userId, authService: authService);
+        return _UserDocWatcher(
+          userId: userId,
+          authService: authService,
+          isGoogleUser: false,
+        );
       }
       return const EmailVerificationScreen();
     },
@@ -94,7 +106,15 @@ class _UserDocWatcher extends StatefulWidget {
   final String userId;
   final AuthService authService;
 
-  const _UserDocWatcher({required this.userId, required this.authService});
+  /// هل الحساب داخل بجوجل؟ الحساب الجديد بجوجل هو الوحيد اللي بيختار
+  /// دوره من شاشة الاختيار، لأن مستنده بيبقى لسه مش موجود.
+  final bool isGoogleUser;
+
+  const _UserDocWatcher({
+    required this.userId,
+    required this.authService,
+    required this.isGoogleUser,
+  });
 
   @override
   State<_UserDocWatcher> createState() => _UserDocWatcherState();
@@ -164,8 +184,23 @@ class _UserDocWatcherState extends State<_UserDocWatcher> {
         final userModel = docSnapshot.data;
         final exists = docSnapshot.hasData && userModel != null;
 
-        if (!exists) {
+        final destination = accountDocDestination(
+          profileExists: exists,
+          isGoogleUser: widget.isGoogleUser,
+        );
 
+        // حساب Google جديد لسه مالوش مستند: يختار دوره ويأكده الأول،
+        // وبعدها بس يتعمل المستند. الحساب الموجود مش بيشوف الشاشة دي.
+        if (destination == AccountDocDestination.roleSetup) {
+          _timer?.cancel();
+          return RoleSetupScreen(
+            onCreateProfile: (role) =>
+                widget.authService.createProfileForRole(role),
+            onCancel: () => widget.authService.logout(),
+          );
+        }
+
+        if (!exists) {
           return _buildNoUserDocScreen();
         }
 

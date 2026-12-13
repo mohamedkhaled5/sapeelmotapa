@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:seba/features/assistant/app_session.dart';
 import 'package:seba/features/auth/auth_dependencies.dart';
+import 'package:seba/features/auth/domain/entities/google_sign_in_outcome.dart';
 import 'package:seba/features/auth/domain/entities/registered_user.dart';
 import 'package:seba/features/auth/domain/exceptions/authentication_exception.dart';
 import 'package:seba/model/user_model.dart';
@@ -91,12 +92,16 @@ class AuthService {
     );
   }
 
-  /// تسجيل الدخول عبر جوجل - متاح للمدرسين فقط. أي مستخدم جوجل جديد
-  /// بينشئله التطبيق تلقائيًا حساب "مدرس" (بكود دعوة خاص بيه)، لأن
-  /// المساعد لازم يسجل بالإيميل وكلمة المرور فقط عشان يقدر يدخل كود
-  /// المدرس أثناء التسجيل - جوجل مفيهوش خطوة زي دي.
-  Future<void> signInWithGoogle({required String role}) async {
-    return AuthDependencies.signInWithGoogle(role: role);
+  /// تسجيل الدخول عبر جوجل. بيرجع هل الحساب له مستند موجود ولا لأ، من
+  /// غير ما ينشئ أي مستند: الحساب الموجود بيدخل بدوره المتخزن على طول،
+  /// والحساب الجديد بيختار دوره ويأكده قبل ما مستنده يتعمل.
+  Future<GoogleSignInOutcome> signInWithGoogle() async {
+    return AuthDependencies.signInWithGoogle();
+  }
+
+  /// بتنشئ مستند الحساب بالدور اللي المستخدم اختاره وأكده.
+  Future<void> createProfileForRole(String role) async {
+    return AuthDependencies.createProfileForRole(role: role);
   }
 
   Future<void> resetPassword(String email) async {

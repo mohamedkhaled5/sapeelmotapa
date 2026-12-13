@@ -1,3 +1,4 @@
+import 'package:seba/features/auth/domain/entities/google_sign_in_outcome.dart';
 import 'package:seba/features/auth/domain/entities/registered_user.dart';
 
 abstract interface class AuthenticationRepository {
@@ -22,8 +23,14 @@ abstract interface class AuthenticationRepository {
     required String inviteCode,
   });
 
-  /// [role] بيحدده المستخدم بنفسه وقت أول تسجيل: teacher أو parent.
-  Future<void> signInWithGoogle({required String role});
+  /// بيسجل الدخول بجوجل ويرجع هل الحساب له مستند موجود ولا لأ.
+  /// مش بينشئ أي مستند: الدور بيتحدد بعد كده، ولو الحساب موجود بيدخل
+  /// على طول من غير أي سؤال عن الدور.
+  Future<GoogleSignInOutcome> signInWithGoogle();
+
+  /// بينشئ مستند الحساب بالدور اللي المستخدم اختاره وأكده بنفسه.
+  /// لو المستند موجود بالفعل بيرجع من غير ما يغيّر الدور.
+  Future<void> createProfileForRole({required String role});
 
   Future<void> signOutGoogle();
 

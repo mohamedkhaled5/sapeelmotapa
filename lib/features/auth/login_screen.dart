@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:seba/features/auth/auth_dependencies.dart';
 import 'package:seba/features/auth/auth_service.dart';
 import 'package:seba/features/auth/register_screen.dart';
@@ -128,132 +129,29 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _loginWithGoogle() async {
-    final role = await _pickGoogleRole();
-    if (role == null || !mounted) return;
-    final confirmed = await _confirmGoogleRole(role);
-    if (!confirmed || !mounted) return;
-
     setState(() {
       isLoading = true;
       errorMessage = null;
     });
 
     try {
-      await _authService.signInWithGoogle(role: role);
-    } catch (e) {
+      // اختيار حساب Google والتحقق منه الأول. لو الحساب موجود بيدخل
+      // على طول بدوره المتخزن، ولو جديد بيظهرله اختيار الدور في شاشة
+      // مستقلة بعد كده.
+      await _authService.signInWithGoogle();
+    } on GoogleSignInException catch (e) {
+      if (mounted && e.code != GoogleSignInExceptionCode.canceled) {
+        setState(() => errorMessage = 'تعذر تسجيل الدخول عبر Google');
+      }
+    } catch (_) {
       if (mounted) {
-        setState(() => errorMessage = "تعذر تسجيل الدخول عبر Google");
+        setState(() => errorMessage = 'تعذر تسجيل الدخول عبر Google');
       }
     } finally {
       if (mounted) {
         setState(() => isLoading = false);
       }
     }
-  }
-
-  /// اختيار الدور صريح قبل ما حساب Google يتعمل.
-  Future<String?> _pickGoogleRole() {
-    return showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text(
-          'انت مين في التطبيق؟',
-          style: TextStyle(fontFamily: 'cairo', fontWeight: FontWeight.bold),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-            const Text(
-              'الاختيار ده بيتحدد مرة واحدة وقت إنشاء الحساب ومش بيتغير بعد كده.',
-              style: TextStyle(fontFamily: 'cairo', fontSize: 12, height: 1.6),
-            ),
-            const SizedBox(height: 14),
-            _roleOption(
-              context,
-              icon: Icons.school_rounded,
-              title: 'مدرس',
-              subtitle: 'بتابع مجموعات وطلاب وحضور ودرجات',
-              value: 'teacher',
-            ),
-            const SizedBox(height: 10),
-            _roleOption(
-              context,
-              icon: Icons.family_restroom_rounded,
-              title: 'ولي أمر',
-              subtitle: 'بتابع سجلات ابني عند المدرس',
-              value: 'parent',
-            ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('إلغاء', style: TextStyle(fontFamily: 'cairo')),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _roleOption(
-    BuildContext context, {
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required String value,
-  }) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
-      onTap: () => Navigator.pop(context, value),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, color: const Color(0xFF4F46E5)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontFamily: 'cairo',
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      fontFamily: 'cairo',
-                      fontSize: 11,
-                      color: Color(0xFF64748B),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// خطوة تأكيد: المستخدم بيكتب اسم الدور بنفسه، عشان الاختيار الغلط
-  /// يتوقف هنا بدل ما يتحول لحساب بالدور الغلط.
-  Future<bool> _confirmGoogleRole(String role) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => _RoleConfirmDialog(role: role),
-    );
-    return confirmed == true;
   }
 
   @override
@@ -571,123 +469,4 @@ class _LoginScreenState extends State<LoginScreen> {
       trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16, color: _kHint),
     ),
   );
-}
-
-/// نافذة تأكيد الدور. الـ controller هنا، جوه الـ State، عشان يتعمل مع
-/// الـ initState ويتقفل مع الـ dispose وما يتستخدمش بعد ما يتمسح.
-class _RoleConfirmDialog extends StatefulWidget {
-  const _RoleConfirmDialog({required this.role});
-
-  final String role;
-
-  @override
-  State<_RoleConfirmDialog> createState() => _RoleConfirmDialogState();
-}
-
-class _RoleConfirmDialogState extends State<_RoleConfirmDialog> {
-  final TextEditingController _controller = TextEditingController();
-  String? _error;
-
-  String get _word => widget.role == 'parent' ? 'ولي أمر' : 'مدرس';
-
-  String get _meaning => widget.role == 'parent'
-      ? 'ولي الأمر بيمتابع سجلات ابنه عند المدرس، ومش بيدير مجموعات ولا طلاب.'
-      : 'المدرس بيدير مجموعات وطلاب وحضور ودرجات، وبيدّي أكواد للطلاب.';
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  /// مقارنة الكلمة بعد توحيد المسافات وأشكال الألف والياء، عشان اختلاف
-  /// الكتابة البسيط ما يمنعش التسجيل.
-  String _normalize(String value) {
-    return value
-        .trim()
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .replaceAll('أ', 'ا')
-        .replaceAll('إ', 'ا')
-        .replaceAll('آ', 'ا')
-        .replaceAll('ى', 'ي');
-  }
-
-  void _submit() {
-    if (_normalize(_controller.text) == _normalize(_word)) {
-      Navigator.of(context).pop(true);
-      return;
-    }
-    setState(() => _error = 'الكلمة مش مطابقة، جرّب تاني');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      title: const Text(
-        'تأكيد الاختيار',
-        style: TextStyle(fontFamily: 'cairo', fontWeight: FontWeight.bold),
-      ),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              _meaning,
-              style: const TextStyle(fontFamily: 'cairo', height: 1.7),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'الدور بيتحدد مرة واحدة ومش بيتغير من التطبيق بعد كده.',
-              style: TextStyle(
-                fontFamily: 'cairo',
-                height: 1.7,
-                color: Color(0xFFB91C1C),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'لو متأكد، اكتب الكلمة دي بالظبط في الخانة: $_word',
-              style: const TextStyle(fontFamily: 'cairo', height: 1.6),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _controller,
-              autofocus: true,
-              textAlign: TextAlign.center,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _submit(),
-              style: const TextStyle(fontFamily: 'cairo'),
-              decoration: const InputDecoration(
-                hintText: 'اكتب الكلمة هنا',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                _error!,
-                style: const TextStyle(
-                  fontFamily: 'cairo',
-                  color: Color(0xFFB91C1C),
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('رجوع', style: TextStyle(fontFamily: 'cairo')),
-        ),
-        FilledButton(
-          onPressed: _submit,
-          child: const Text('تأكيد', style: TextStyle(fontFamily: 'cairo')),
-        ),
-      ],
-    );
-  }
 }

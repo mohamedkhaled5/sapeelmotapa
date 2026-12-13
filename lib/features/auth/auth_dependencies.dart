@@ -3,6 +3,7 @@ import 'package:seba/features/auth/data/repositories/firebase_assistant_reposito
 import 'package:seba/features/auth/data/repositories/firebase_teacher_subscription_registration_repository.dart';
 import 'package:seba/features/auth/data/repositories/firebase_user_profile_repository.dart';
 import 'package:seba/features/auth/domain/usecases/assistant_use_cases.dart';
+import 'package:seba/features/auth/domain/usecases/create_profile_for_role_use_case.dart';
 import 'package:seba/features/auth/domain/usecases/email_verification_use_cases.dart';
 import 'package:seba/features/auth/domain/usecases/user_profile_use_cases.dart';
 import 'package:seba/features/auth/domain/usecases/login_use_case.dart';
@@ -56,6 +57,9 @@ class AuthDependencies {
     _authenticationRepository,
   );
   static final signOutGoogle = SignOutGoogleUseCase(_authenticationRepository);
+  static final createProfileForRole = CreateProfileForRoleUseCase(
+    _authenticationRepository,
+  );
   static final ensureInviteCode = EnsureInviteCodeUseCase(_assistantRepository);
   static final watchPendingAssistants = WatchPendingAssistantsUseCase(
     _assistantRepository,

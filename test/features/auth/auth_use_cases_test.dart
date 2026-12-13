@@ -1,4 +1,6 @@
+import 'package:seba/features/auth/domain/entities/google_sign_in_outcome.dart';
 import 'package:seba/features/auth/domain/entities/registered_user.dart';
+import 'package:seba/features/auth/domain/usecases/create_profile_for_role_use_case.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:seba/features/auth/domain/exceptions/authentication_exception.dart';
 import 'package:seba/features/auth/domain/exceptions/email_verification_exception.dart';
@@ -84,12 +86,30 @@ void main() {
     expect(user.role, 'assistant');
   });
 
-  test('Google sign-in use case delegates to repository', () async {
-    final repository = _FakeAuthenticationRepository();
+  test('Google sign-in use case returns whether the profile exists', () async {
+    final repository = _FakeAuthenticationRepository(googleProfileExists: false);
 
-    await SignInWithGoogleUseCase(repository).call(role: 'teacher');
+    final outcome = await SignInWithGoogleUseCase(repository).call();
 
     expect(repository.googleSignInCalled, isTrue);
+    expect(outcome.uid, 'google-uid');
+    expect(outcome.profileExists, isFalse);
+  });
+
+  test('Google sign-in use case reports an existing profile', () async {
+    final repository = _FakeAuthenticationRepository(googleProfileExists: true);
+
+    final outcome = await SignInWithGoogleUseCase(repository).call();
+
+    expect(outcome.profileExists, isTrue);
+  });
+
+  test('create-profile-for-role use case forwards the chosen role', () async {
+    final repository = _FakeAuthenticationRepository();
+
+    await CreateProfileForRoleUseCase(repository).call(role: 'parent');
+
+    expect(repository.createdProfileRole, 'parent');
   });
 
   test('Google sign-out use case delegates to repository', () async {
@@ -188,6 +208,11 @@ class _FakeTeacherSubscriptionRegistrationRepository
 }
 
 class _FakeAuthenticationRepository implements AuthenticationRepository {
+  _FakeAuthenticationRepository({this.googleProfileExists = true});
+
+  /// هل حساب جوجل ليه مستند موجود؟ الاختبارات بتحدده عشان تغطي الحالتين.
+  final bool googleProfileExists;
+  String? createdProfileRole;
   String? registrationName;
   String? registrationEmail;
   String? registrationPassword;
@@ -265,8 +290,17 @@ class _FakeAuthenticationRepository implements AuthenticationRepository {
   }
 
   @override
-  Future<void> signInWithGoogle({required String role}) async {
+  Future<GoogleSignInOutcome> signInWithGoogle() async {
     googleSignInCalled = true;
+    return GoogleSignInOutcome(
+      uid: 'google-uid',
+      profileExists: googleProfileExists,
+    );
+  }
+
+  @override
+  Future<void> createProfileForRole({required String role}) async {
+    createdProfileRole = role;
   }
 
   @override
