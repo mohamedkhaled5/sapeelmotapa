@@ -42,7 +42,7 @@ class StudentReportPdfBuilder {
           _buildOverallSummary(data, regularFont, boldFont),
           pw.SizedBox(height: 20),
           for (final section in data.groupSections) ...[
-            _buildGroupSection(section, regularFont, boldFont),
+            ..._buildGroupSection(section, regularFont, boldFont),
             pw.SizedBox(height: 20),
           ],
         ],
@@ -202,16 +202,21 @@ class StudentReportPdfBuilder {
   }
 
   // ================== قسم كل مجموعة (مادة) ==================
-  static pw.Widget _buildGroupSection(
+  /// بترجع أجزاء القسم كقائمة widgets بدل Column واحدة.
+  ///
+  /// MultiPage ما بتعرفش تقسم Column أطول من صفحة، فكانت بتفضل تولّد
+  /// صفحات من غير ما تحط المحتوى لحد ما ترمي PdfTooBigPageException:
+  /// أي طالب عنده حضور أو امتحانات كفاية (أو ملاحظة طويلة في خلية)
+  /// كان التقرير بتاعه بيفشل. بالقائمة، كل جزء بيتحط لوحده والصفحات
+  /// بتتقسم عادي، والشكل ما بيتغيرش في التقارير الصغيرة.
+  static List<pw.Widget> _buildGroupSection(
     GroupReportSection section,
     pw.Font font,
     pw.Font boldFont,
   ) {
     final group = section.group;
 
-    return pw.Column(
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
-      children: [
+    return [
         pw.Container(
           padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 10),
           color: PdfColors.green100,
@@ -253,8 +258,7 @@ class StudentReportPdfBuilder {
           pw.SizedBox(height: 4),
           _buildExamsTable(section.examRecords, font, boldFont),
         ],
-      ],
-    );
+    ];
   }
 
   static pw.Widget _buildAttendanceTable(
